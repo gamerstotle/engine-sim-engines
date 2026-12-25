@@ -36,7 +36,7 @@ Simplified: the galaxy's turning is an animation, not gravity, and it stops as y
 ## Run it
 
 - **iPhone:** open the hosted page in Safari, then Share, Add to Home Screen. After one online launch it works offline.
-- **Computer:** double-click `Gravity.html` or `Universe.html`, each a whole app in one file. Rebuild them with `python3 build-single.py`.
+- **Computer:** double-click `Gravity.html` or `Universe-app.html`, each a whole app in one file. Rebuild them with `python3 build-single.py`.
 
 ## What is simplified
 
