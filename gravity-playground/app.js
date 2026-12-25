@@ -404,7 +404,7 @@ cv.addEventListener('pointerdown', e => {
 });
 cv.addEventListener('pointermove', e => {
   const o = ptr.get(e.pointerId); if (!o || !g) return; const p = at(e); ptr.set(e.pointerId, p);
-  if (ptr.size === 2) { const a = g.q, b = two(); if (!follow || Math.hypot(b.x - a.x, b.y - a.y) > 3) pan(b.x - a.x, b.y - a.y); zoom(b.d / a.d, b); g.q = b; return; }
+  if (ptr.size === 2) { const a = g.q, b = two(); if (!follow) pan(b.x - a.x, b.y - a.y); zoom(b.d / a.d, b); g.q = b; return; }
   if (g.multi) return;
   g.far = Math.max(g.far, Math.hypot(p.x - g.p.x, p.y - g.p.y)); if (g.far < 9) return;
   if (G.tool === 'look') pan(p.x - o.x, p.y - o.y);

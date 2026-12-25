@@ -15,7 +15,7 @@ The Mandelbrot set is also a hidden map: a planet's position in space picks its 
 
 - **Tap** empty space to add an object in orbit. **Drag** to fling one; the dots show where it will go.
 - **Tap an object** to see its fractal and follow it.
-- **Two fingers** move and zoom.
+- **Two fingers** move and zoom. While following an object they only zoom; drag with Look, or close its card, to break away.
 - **Re-form** snaps galaxies back to their fractal shape.
 
 ## Run it
