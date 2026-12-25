@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fractal explorer</title>
+<meta name="claude:search" content="A full-screen fractal explorer for phones. Pick from nine sets including Mandelbrot, Julia, Burning Ship, Newton and Sierpinski, then drag, pinch and dive to extreme magnification, recolour, and save places. Dark, edge-to-edge picture with a bottom toolbar. Also known as a Mandelbrot viewer or fractal zoomer.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Fractals">
+<meta name="theme-color" content="#0b0d10">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{color-scheme:dark;--ink:#f4f5f2;--dim:#a9aeb0;--panel:#14171a;--raise:#23282c;--acc:#ffb43a;
+ --t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#0b0d10;color:var(--ink);
+ font:16px/1.45 -apple-system,ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#view{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block;outline:0;transition:transform .24s ease-out}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;min-height:44px;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+h2{font-size:20px;line-height:1.2;margin:0}
+h3{font-size:15px;margin:18px 0 8px;font-weight:600}
+p{margin:0}
+.hud{position:fixed;transition:opacity .2s;z-index:2}
+.panel #cross{display:none}
+.clean .hud{opacity:0;pointer-events:none;visibility:hidden}
+#head{top:calc(var(--t) + 10px);left:calc(var(--l) + 16px);pointer-events:none;text-shadow:0 1px 3px #000,0 0 12px #000a}
+#head b{display:block;font-size:19px;line-height:1.2}
+#head span{font-size:15px;font-variant-numeric:tabular-nums}
+#home{top:calc(var(--t) + 8px);right:calc(var(--r) + 12px)}
+.pill{background:#14171ae0;border-radius:22px;padding:0 16px;font-size:15px;font-weight:600}
+#home{width:44px;padding:0;display:grid;place-items:center}
+#hint{left:0;right:0;margin:auto;width:max-content;max-width:calc(100% - 32px);bottom:calc(var(--b) + 88px)}
+#bar{left:calc(var(--l) + 12px);right:calc(var(--r) + 12px);bottom:calc(var(--b) + 10px);max-width:480px;margin:auto;display:grid;grid-template-columns:repeat(5,1fr);background:#14171aeb;border-radius:22px;padding:4px}
+#bar button{display:grid;justify-items:center;align-content:center;gap:2px;font-size:13px;height:56px;border-radius:18px}
+#bar button[aria-pressed=true],#bar button[aria-expanded=true]{background:var(--raise);color:var(--acc)}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#cross{position:fixed;left:50%;top:50%;width:22px;height:22px;margin:-11px;pointer-events:none;z-index:1;border:1.5px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #0008,inset 0 0 0 1px #0008}
+#sheet{position:fixed;z-index:3;left:0;right:0;bottom:0;max-width:560px;margin:auto;max-height:min(62%,560px);background:var(--panel);border-radius:22px 22px 0 0;display:flex;flex-direction:column;transform:translateY(102%);visibility:hidden;transition:transform .24s ease-out,visibility .24s}
+#sheet.on{transform:none;visibility:visible}
+#sheet header{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 4px 18px}
+#sheet header button{padding:0 12px;color:var(--acc);font-weight:600}
+#body{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:4px max(18px,var(--r)) calc(var(--b) + 20px) max(18px,var(--l))}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px}
+.grid button{display:flex;flex-direction:column;justify-content:flex-start;text-align:left;font-size:14px;line-height:1.25;font-weight:600}
+.grid canvas{width:100%;aspect-ratio:1;border-radius:14px;display:block;margin-bottom:5px;background:var(--raise)}
+.grid [aria-pressed=true] canvas{outline:3px solid var(--acc);outline-offset:-3px}
+.grid small{display:block;color:var(--dim);font-size:13px;font-weight:400}
+.pals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pals button{text-align:left;font-size:14px}
+.pals i{display:block;height:34px;border-radius:10px;margin-bottom:3px}
+.pals [aria-pressed=true]{color:var(--acc);font-weight:600}
+.pals [aria-pressed=true] i{outline:3px solid var(--acc);outline-offset:2px}
+label.s{display:grid;grid-template-columns:1fr auto;margin-top:16px;font-size:15px}
+label.s output{color:var(--dim);font-variant-numeric:tabular-nums}
+label.s input{grid-column:1/-1;width:100%;height:36px;margin:0;accent-color:var(--acc)}
+.tog{width:100%;display:flex;justify-content:space-between;align-items:center;text-align:left;font-size:15px;margin-top:6px}
+.tog::after{content:"";width:48px;height:28px;border-radius:14px;flex:none;background:radial-gradient(circle at 14px 50%,#fff 11px,#0000 11.5px) #4a5157}
+.tog[aria-checked=true]::after{background:radial-gradient(circle at 34px 50%,#fff 11px,#0000 11.5px) var(--acc)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.row button,.act{background:var(--raise);border-radius:14px;padding:0 14px;font-size:15px}
+.act.main{background:var(--acc);color:#111;font-weight:600}
+.saved{display:flex;gap:8px;margin-bottom:8px}.saved button:first-child{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dim{color:var(--dim);font-size:15px}
+.num{font:13px/1.5 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text;color:var(--dim)}
+#pad{width:100%;max-width:340px;display:block;margin:0 auto 12px;border-radius:14px;touch-action:none}
+input[type=text]{width:100%;height:44px;border:1px solid #4a5157;border-radius:12px;background:#0b0d10;padding:0 12px;font-size:16px;-webkit-user-select:text;user-select:text;margin:8px 0}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:15px}dt{font-weight:600}dd{margin:0;color:var(--dim)}
+#shot{position:fixed;inset:0;z-index:5;background:#0b0d10;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px;padding:calc(var(--t) + 14px) 16px calc(var(--b) + 14px);text-align:center}
+#shot[hidden]{display:none}#shot img{width:100%;height:100%;object-fit:contain;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
+#toast{position:fixed;z-index:6;left:0;right:0;margin:auto;width:max-content;max-width:calc(100% - 32px);top:calc(var(--t) + 70px);background:var(--ink);color:#111;border-radius:16px;padding:10px 16px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
+[hidden]{display:none!important}
+@media(max-height:480px){#sheet{max-height:86%}#bar button{height:48px}#hint{bottom:calc(var(--b) + 76px)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="Fractal. Drag to move, pinch to zoom. Arrow keys move, plus and minus zoom."></canvas>
+<div id="cross" class="hud" hidden></div>
+<div id="head" class="hud"><b id="name"></b><span id="mag"></span></div>
+<button id="home" class="hud pill" aria-label="Back to the full view"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+<button id="hint" class="hud pill" hidden></button>
+<nav id="bar" class="hud">
+<button id="b-sets" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 3l9 16H3zM12 19l-4.5-8h9z"/></svg>Fractals</button>
+<button id="b-places" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>Places</button>
+<button id="b-dive" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3v17M5 13l7 7 7-7"/></svg><span>Dive</span></button>
+<button id="b-colour" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 3s7 7 7 11.500a7 7 0 0 1-14 0C5 10 12 3 12 3z"/><path d="M8.5 15a3.5 3.5 0 0 0 3.5 3.5"/></svg>Colour</button>
+<button id="b-more" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>More</button>
+</nav>
+<section id="sheet" aria-labelledby="title"><header><h2 id="title"></h2><button id="close">Done</button></header><div id="body"></div></section>
+<div id="shot" hidden><p>Touch and hold the picture, then choose Save to Photos.</p><img alt="Your fractal picture"><button class="act" id="unshot">Close</button></div>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>
