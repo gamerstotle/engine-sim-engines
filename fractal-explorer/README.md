@@ -16,6 +16,13 @@ After that it is stored on the phone and runs in airplane mode.
 
 To try it on a computer: `python3 -m http.server` in this folder, then open `http://localhost:8000`.
 
+## Send it to someone
+
+- **iPhone or iPad:** send the web address. iOS does not run HTML files or zips sent in Messages.
+- **Mac, Windows or Linux:** send `Fractals.html`. It is the whole app in one file: double-click it and it opens in the browser, with no install and no internet.
+
+After changing the app, rebuild that file with `python3 build-single.py`.
+
 ## Gestures
 
 | Gesture | Does |
