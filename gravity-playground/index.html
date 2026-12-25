@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fractal gravity</title>
+<meta name="description" content="Fling Julia-set planets around Multibrot stars and crash fractal galaxies together.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gravity">
+<meta name="theme-color" content="#0a080c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{color-scheme:dark;--ink:#f6f1ea;--dim:#b3a9a6;--panel:#1a1519;--raise:#30272d;--acc:#ff8a5c;
+ --t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#0a080c;color:var(--ink);
+ font:16px/1.4 -apple-system,ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#view{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block;outline:0}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;min-height:44px;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#top{position:fixed;top:calc(var(--t) + 8px);right:calc(var(--r) + 12px);display:flex;gap:8px;z-index:2}
+.pill{background:#1a1519e6;border-radius:22px;min-width:44px;padding:0 10px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px;font-weight:600}
+#reform{padding:0 16px;color:var(--acc)}
+#dock{position:fixed;z-index:2;left:calc(var(--l) + 12px);right:calc(var(--r) + 12px);bottom:calc(var(--b) + 10px);max-width:440px;margin:auto;background:#1a1519f0;border-radius:22px;padding:4px}
+#tools{display:grid;grid-template-columns:repeat(4,1fr)}
+#tools button{display:grid;justify-items:center;align-content:center;gap:2px;font-size:13px;height:56px;border-radius:18px}
+#tools [aria-pressed=true]{background:var(--raise);color:var(--acc)}
+#size{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:0 14px;font-size:14px;height:44px}
+#size output{min-width:92px;text-align:right;color:var(--dim)}
+input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--acc)}
+#hint{position:fixed;z-index:1;left:0;right:0;margin:auto;width:max-content;max-width:calc(100% - 32px);bottom:calc(var(--b) + 124px);text-align:center;font-size:15px;pointer-events:none;text-shadow:0 1px 4px #000,0 0 10px #000;transition:opacity .4s}
+#card{position:fixed;z-index:2;left:calc(var(--l) + 12px);right:calc(var(--r) + 12px);max-width:420px;top:calc(var(--t) + 60px);background:#1a1519f0;border-radius:20px;padding:12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}
+#card b{font-size:17px}#card p{margin:0;font-size:14px;color:var(--dim);font-variant-numeric:tabular-nums;grid-column:1}
+#card canvas{width:138px;height:84px;display:block;border-radius:12px;grid-area:1/2/3/3}
+#card div{display:flex;gap:8px;margin-top:4px;grid-column:1/-1}#card div button{background:var(--raise);border-radius:14px;padding:0 14px;font-size:15px;flex:1}
+#sheet{position:fixed;z-index:3;left:0;right:0;bottom:0;max-width:520px;margin:auto;max-height:80%;overflow-y:auto;overscroll-behavior:contain;background:var(--panel);border-radius:22px 22px 0 0;padding:10px max(18px,var(--r)) calc(var(--b) + 20px) max(18px,var(--l));transform:translateY(102%);visibility:hidden;transition:transform .24s ease-out,visibility .24s}
+#sheet.on{transform:none;visibility:visible}
+#sheet header{display:flex;justify-content:space-between;align-items:center}#sheet header button{color:var(--acc);font-weight:600;padding:0 4px}
+h2{font-size:20px;margin:0}h3{font-size:15px;margin:16px 0 8px}
+#scenes{display:grid;grid-template-columns:1fr 1fr;gap:8px}#scenes button{background:var(--raise);border-radius:14px;padding:10px 14px;text-align:left;font-weight:600;font-size:15px}
+#scenes small{display:block;font-weight:400;color:var(--dim);font-size:13px}
+.tog{width:100%;display:flex;justify-content:space-between;align-items:center;text-align:left;font-size:15px;gap:12px}
+.tog small{display:block;color:var(--dim);font-size:13px}
+.tog::after{content:"";width:48px;height:28px;border-radius:14px;flex:none;background:radial-gradient(circle at 14px 50%,#fff 11px,#0000 11.5px) #5b4e55}
+.tog[aria-checked=true]::after{background:radial-gradient(circle at 34px 50%,#fff 11px,#0000 11.5px) var(--acc)}
+label.s{display:grid;grid-template-columns:1fr auto;font-size:15px;margin-top:10px}label.s input{grid-column:1/-1}
+.dim{color:var(--dim);font-size:14px;margin:8px 0 0}
+#toast{position:fixed;z-index:6;left:0;right:0;margin:auto;width:max-content;max-width:calc(100% - 32px);top:calc(var(--t) + 64px);background:var(--ink);color:#1a1519;border-radius:16px;padding:10px 16px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="Space. Tap to add an object, drag to fling one, pinch to zoom."></canvas>
+<div id="top">
+<button id="reform" class="pill" hidden>Re-form</button>
+<button id="pause" class="pill" aria-label="Pause" aria-pressed="false"><svg viewBox="0 0 24 24"><path id="picon" d="M8 5v14M16 5v14"/></svg></button>
+<button id="reset" class="pill" aria-label="Restart this scene"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.5-5.800M4 4v4.500h4.5"/></svg></button>
+<button id="menu" class="pill" aria-label="Scenes and settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button>
+</div>
+<section id="card" hidden><b id="c-name"></b><p id="c-info"></p><canvas id="c-map" width="492" height="300" aria-label="Where this object sits on the Mandelbrot set"></canvas><div><button id="c-del">Remove</button><button id="c-close">Close</button></div></section>
+<div id="hint"></div>
+<nav id="dock">
+<div id="size"><span>Size</span><input id="amount" type="range" min="0" max="1" step=".01" value=".4" aria-label="Size of the next object"><output></output></div>
+<div id="tools">
+<button data-t="look"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>Look</button>
+<button data-t="p"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M6 9c3 2 6-1 12 1M5.5 14c4-1 7 2 12.5 0"/></svg>Planet</button>
+<button data-t="s"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>Star</button>
+<button data-t="g"><svg viewBox="0 0 24 24"><path d="M12 12c0-2 3-2 3 0 0 4-7 4-7-1 0-7 12-7 12 2M12 12c0 2-3 2-3 0 0-4 7-4 7 1 0 7-12 7-12-2"/></svg>Galaxy</button>
+</div></nav>
+<section id="sheet" aria-labelledby="s-t"><header><h2 id="s-t">Scenes</h2><button id="done">Done</button></header>
+<div id="scenes"></div><h3>Settings</h3>
+<label class="s">Time speed<output id="spd-o"></output><input id="spd" type="range" min="-2" max="2" step=".25"></label>
+<button class="tog" id="t-trails" role="switch">Orbit trails</button>
+<button class="tog" id="t-map" role="switch"><span>Show the hidden map<small>The Mandelbrot set behind space that gives each planet its pattern</small></span></button>
+<p class="dim">Tap an object to see its fractal and follow it. Use two fingers to move and zoom at any time.</p>
+</section>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>
