@@ -43,6 +43,7 @@ input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--acc)}
 #sheet header{display:flex;justify-content:space-between;align-items:center}#sheet header button{color:var(--acc);font-weight:600;padding:0 4px}
 h2{font-size:20px;margin:0}h3{font-size:15px;margin:16px 0 8px}
 #scenes{display:grid;grid-template-columns:1fr 1fr;gap:8px}#scenes button{background:var(--raise);border-radius:14px;padding:10px 14px;text-align:left;font-weight:600;font-size:15px}
+#uni{display:block;margin-top:8px;background:var(--acc);color:#1a1519;border-radius:14px;padding:10px 14px;text-decoration:none;font-size:15px}#uni small{display:block;font-size:13px}
 #scenes small{display:block;font-weight:400;color:var(--dim);font-size:13px}
 .tog{width:100%;display:flex;justify-content:space-between;align-items:center;text-align:left;font-size:15px;gap:12px}
 .tog small{display:block;color:var(--dim);font-size:13px}
@@ -75,7 +76,8 @@ label.s{display:grid;grid-template-columns:1fr auto;font-size:15px;margin-top:10
 <button data-t="g"><svg viewBox="0 0 24 24"><path d="M12 12c0-2 3-2 3 0 0 4-7 4-7-1 0-7 12-7 12 2M12 12c0 2-3 2-3 0 0-4 7-4 7 1 0 7-12 7-12-2"/></svg>Galaxy</button>
 </div></nav>
 <section id="sheet" aria-labelledby="s-t"><header><h2 id="s-t">Scenes</h2><button id="done">Done</button></header>
-<div id="scenes"></div><h3>Settings</h3>
+<div id="scenes"></div>
+<h3>Settings</h3>
 <label class="s">Time speed<output id="spd-o"></output><input id="spd" type="range" min="-2" max="2" step=".25"></label>
 <button class="tog" id="t-trails" role="switch">Orbit trails</button>
 <button class="tog" id="t-map" role="switch"><span>Show the hidden map<small>The Mandelbrot set behind space that gives each planet its pattern</small></span></button>
@@ -84,9 +86,9 @@ label.s{display:grid;grid-template-columns:1fr auto;font-size:15px;margin-top:10
 <div id="toast" role="status"></div>
 <script>
 'use strict';
-{
-const $ = id => document.getElementById(id);
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a);
+// Shared by the playground (app.js) and the universe (universe.js): the fractal maths, palettes and shaders.
+const FX = (() => {
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /* ---------- The hidden map ----------
    Position in space picks a point beside the Mandelbrot set's main body:
@@ -98,136 +100,27 @@ const toC = (r, a) => [r * Math.cos(a) / 2 - r * r * Math.cos(2 * a) / 4, r * Ma
 const planetC = b => toC(rho(Math.hypot(b.x, b.y)), Math.atan2(-b.y, b.x) + b.d);
 const galaxyC = b => toC(1.025, b.th);
 
-/* ---------- Bodies ----------
-   k: p planet (Julia), s star (Multibrot), g galaxy core (Mandelbrot). e = softening length. */
-const G = { pause: false, speed: 1, trails: true, map: false, tool: 'p', amt: .4, scene: 'home' };
-let bodies = [], ids = 1, sel = null, follow = false, time = 0;
-const cam = { x: 0, y: 0, s: .6 };
 const power = m => clamp(Math.round(3 + Math.log2(m / 3e5)), 3, 8);
-function shape(b) {
-  if (b.k === 'p') { b.r = 4 * Math.cbrt(b.m); b.e = b.r * .5; }
-  if (b.k === 's') { b.r = 48 * Math.cbrt(b.m / 8e5); b.e = b.r * .4; b.n = power(b.m); }
-  if (b.k === 'g') { b.r = b.R * .1; b.e = b.R * .7; }
-  return b;
-}
-function add(k, x, y, vx, vy, o = {}) {
-  const b = shape({ k, id: ids++, x, y, vx, vy, ax: 0, ay: 0, spin: rnd(0, 6), rate: rnd(.12, .3), tilt: rnd(-.5, .5), d: rnd(-.25, .25),
-    pa: Math.floor(rnd(0, 8)), pb: 0, mix: 0, th: 0, R: 0, dir: 1, trail: [], born: time, m: 100, ...o });
-  bodies.push(b);
-  if (k === 'g') fill(b, Math.round(3200 + 1800 * clamp((b.R - 280) / 260, 0, 1)));
-  forces(); chrome(); return b;
-}
-const sized = (k, t) => k === 'p' ? { m: 60 * 12 ** t } : k === 's' ? { m: 3e5 * 12 ** t }
-  : (R => ({ R, m: 1e7 * (R / 420) ** 2, th: GALS[Math.floor(rnd(0, GALS.length))], dir: Math.random() < .5 ? 1 : -1, pa: [0, 4, 3, 2][Math.floor(rnd(0, 4))] }))(280 + 260 * t);
-const GALS = [.62, 1.15, 1.62, 2.02, 2.5, 2.86];          // directions whose Julia sets spiral well
 
-function forces() {
-  for (const b of bodies) b.ax = b.ay = 0;
-  for (let i = 0; i < bodies.length; i++) for (let j = i + 1; j < bodies.length; j++) {
-    const a = bodies[i], b = bodies[j], x = b.x - a.x, y = b.y - a.y, q = x * x + y * y + a.e * a.e + b.e * b.e, f = 1 / (q * Math.sqrt(q));
-    a.ax += x * f * b.m; a.ay += y * f * b.m; b.ax -= x * f * a.m; b.ay -= y * f * a.m;
-  }
-}
-function step(h) {                                         // leapfrog: keeps orbits from drifting
-  for (const b of bodies) { b.vx += b.ax * h / 2; b.vy += b.ay * h / 2; b.x += b.vx * h; b.y += b.vy * h; }
-  forces();
-  for (const b of bodies) { b.vx += b.ax * h / 2; b.vy += b.ay * h / 2; b.spin += b.rate * h; }
-  for (let i = 0; i < bodies.length; i++) for (let j = i + 1; j < bodies.length; j++) {
-    const a = bodies[i], b = bodies[j], d = Math.hypot(a.x - b.x, a.y - b.y);
-    if (a.k === 'g' && b.k === 'g' && d < (a.R + b.R) * .8) {   // drag between galaxies, standing in for their dark matter
-      const k = 1 - Math.exp(-.35 * h), M = a.m + b.m, vx = (b.vx - a.vx) * k, vy = (b.vy - a.vy) * k;
-      a.vx += vx * b.m / M; a.vy += vy * b.m / M; b.vx -= vx * a.m / M; b.vy -= vy * a.m / M;
-    }
-    if (d < (a.r + b.r) * .85) { const [w, l] = a.m >= b.m ? [a, b] : [b, a]; merge(w, l); j = i; if (l === a) { i--; break; } }
-  }
-}
-const mixAngle = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
-function merge(w, l) {
-  const M = w.m + l.m, t = l.m / M, hx = (w.x * w.r + l.x * l.r) / (w.r + l.r), hy = (w.y * w.r + l.y * l.r) / (w.r + l.r);
-  const rel = Math.hypot(w.vx - l.vx, w.vy - l.vy);
-  w.x += (l.x - w.x) * t; w.y += (l.y - w.y) * t; w.vx += (l.vx - w.vx) * t; w.vy += (l.vy - w.vy) * t; w.m = M;
-  if (w.k === 'p') { w.d = mixAngle(w.d, l.d, t); if (w.mix < .5) w.pb = l.pa; w.mix = clamp(w.mix * (1 - t) + t, 0, .5); w.spin = mixAngle(w.spin, l.spin, t); }
-  if (w.k === 'g' && l.k === 'g') {                        // the two galaxies' patterns blend into a new one
-    w.th = mixAngle(w.th, l.th, t); w.R = Math.min(760, Math.max(w.R, l.R) * 1.12);
-    for (let i = 0; i < pn; i++) if (own[i] === l.id) own[i] = w.id;
-    rehome(w);
-  }
-  shape(w);
-  flashes.push({ x: hx, y: hy, r: l.r * (l.k === 'g' ? 5 : 4) + 20, t: 0 });
-  if (l.k !== 'g') debris(hx, hy, w.vx, w.vy, l, clamp(rel * .5, 30, 260));
-  drop(l, w);
-}
-function drop(b, into) {
-  bodies = bodies.filter(x => x !== b);
-  if (b.k === 'g' && !into) for (let i = pn - 1; i >= 0; i--) if (own[i] === b.id) kill(i);
-  if (sel === b) pick(into && into.k === b.k ? into : null);
-  forces(); chrome();
-}
-
-/* ---------- Particles ----------
-   Galaxy stars and debris. They feel every star and core, but not each other. */
-const PMAX = 24000, px = new Float32Array(PMAX), py = new Float32Array(PMAX), pvx = new Float32Array(PMAX), pvy = new Float32Array(PMAX),
-  hx = new Float32Array(PMAX), hy = new Float32Array(PMAX), sx = new Float32Array(PMAX), sy = new Float32Array(PMAX), tone = new Float32Array(PMAX), life = new Float32Array(PMAX),
-  hue = new Uint8Array(PMAX), own = new Int32Array(PMAX);
-let pn = 0, flashes = [], reform = null;
-function kill(i) { pn--; for (const a of [px, py, pvx, pvy, hx, hy, sx, sy, tone, life, hue, own]) a[i] = a[pn]; }
 // Pick n points from a Julia set, crowded where the fractal is most intricate. Returns x, y, tone.
-function sample([a, b], n) {
-  const N = 260, E = 1.55, cum = new Float32Array(N * N), mu = new Float32Array(N * N); let sum = 0;
+function sample(c, n, rng = Math.random, N = 260) { return draws(density(c, N), n, rng); }
+function density([a, b], N) {
+  const E = 1.55, cum = new Float32Array(N * N), mu = new Float32Array(N * N); let sum = 0;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     let x = (i + .5) / N * 2 * E - E, y = (j + .5) / N * 2 * E - E, k = 0;
     while (k < 90 && x * x + y * y < 16) { const t = x * x - y * y + a; y = 2 * x * y + b; x = t; k++; }
     mu[j * N + i] = k; sum += k >= 90 ? .5 : Math.max(0, k - 7) ** 1.7 / 40; cum[j * N + i] = sum;
   }
+  return { cum, mu, sum, N };
+}
+function draws({ cum, mu, sum, N }, n, rng) {
   const out = new Float32Array(n * 3);
   for (let q = 0; q < n; q++) {
-    const v = Math.random() * sum; let lo = 0, hi = N * N - 1;
+    const v = rng() * sum; let lo = 0, hi = N * N - 1;
     while (lo < hi) { const m = lo + hi >> 1; if (cum[m] < v) lo = m + 1; else hi = m; }
-    out[q * 3] = ((lo % N + Math.random()) / N * 2 - 1); out[q * 3 + 1] = -(((lo / N | 0) + Math.random()) / N * 2 - 1); out[q * 3 + 2] = clamp(mu[lo] / 60, 0, 1);
+    out[q * 3] = ((lo % N + rng()) / N * 2 - 1); out[q * 3 + 1] = -(((lo / N | 0) + rng()) / N * 2 - 1); out[q * 3 + 2] = clamp(mu[lo] / 60, 0, 1);
   }
   return out;
-}
-function orbitV(i, g) {
-  const x = px[i] - g.x, y = py[i] - g.y, w = Math.sqrt(g.m / (x * x + y * y + g.e * g.e) ** 1.5) * g.dir;
-  pvx[i] = g.vx + y * w; pvy[i] = g.vy - x * w;
-}
-function fill(g, n) {
-  n = Math.min(n, PMAX - 1500 - pn); if (n <= 0) return;
-  const s = sample(galaxyC(g), n);
-  for (let q = 0; q < n; q++) {
-    const i = pn++; hx[i] = s[q * 3]; hy[i] = s[q * 3 + 1]; tone[i] = s[q * 3 + 2]; own[i] = g.id; life[i] = 1e9; hue[i] = g.pa;
-    px[i] = g.x + hx[i] * g.R; py[i] = g.y + hy[i] * g.R; orbitV(i, g);
-  }
-}
-function rehome(g) {
-  let n = 0; for (let i = 0; i < pn; i++) if (own[i] === g.id) n++;
-  const s = sample(galaxyC(g), n); let q = 0;
-  for (let i = 0; i < pn; i++) if (own[i] === g.id) { hx[i] = s[q++]; hy[i] = s[q++]; q++; }
-}
-const bits = sample([-.123, .745], 600);
-function debris(x, y, vx, vy, l, v) {                      // wreckage flies out in the shape of a Julia set
-  const n = l.k === 's' ? 420 : 170, r = rnd(0, TAU), c = Math.cos(r), s = Math.sin(r);
-  for (let q = 0; q < n && pn < PMAX; q++) {
-    const i = pn++, k = (q % 600) * 3, a = bits[k] * c - bits[k + 1] * s, b = bits[k] * s + bits[k + 1] * c;
-    px[i] = x + a * l.r; py[i] = y + b * l.r; pvx[i] = vx + a * v * 1.6; pvy[i] = vy + b * v * 1.6;
-    own[i] = 0; life[i] = rnd(3, 9); tone[i] = rnd(.3, 1); hue[i] = l.k === 's' ? 1 : l.pa;
-  }
-}
-function particles(h) {
-  const src = bodies.filter(b => b.k !== 'p'), n = src.length, X = src.map(b => b.x), Y = src.map(b => b.y), M = src.map(b => b.m * h), E = src.map(b => b.e * b.e + 60);
-  if (reform) {
-    reform.t += h; const u = clamp(reform.t / 1.5, 0, 1), k = u * u * (3 - 2 * u), at = new Map(bodies.map(b => [b.id, b]));
-    for (let i = 0; i < pn; i++) { const g = at.get(own[i]); if (!g) continue;
-      px[i] = sx[i] * (1 - k) + (g.x + hx[i] * g.R) * k; py[i] = sy[i] * (1 - k) + (g.y + hy[i] * g.R) * k; if (u >= 1) orbitV(i, g); }
-    if (u >= 1) reform = null;
-  }
-  for (let i = pn - 1; i >= 0; i--) {
-    if (!own[i] && (life[i] -= h) < 0) { kill(i); continue; }
-    if (reform && own[i]) continue;
-    let ax = 0, ay = 0; const x = px[i], y = py[i];
-    for (let j = 0; j < n; j++) { const a = X[j] - x, b = Y[j] - y, q = a * a + b * b + E[j], f = M[j] / (q * Math.sqrt(q)); ax += a * f; ay += b * f; }
-    px[i] = x + (pvx[i] += ax) * h; py[i] = y + (pvy[i] += ay) * h;
-  }
 }
 
 /* ---------- Shaders ---------- */
@@ -301,15 +194,15 @@ void main(){
   else { float e=clamp(m/11.,0.,1.); vec3 g=mix(cool,hot,e*e)*(e*1.25+.55*exp(-1.5*max(r-.7,0.)))*fade; o=vec4(g,e*.8*fade); }
 }`,
   // Galaxy core: a black hole in the shape of the Mandelbrot set
-  core: HEAD + MUL + `in vec2 p; out vec4 o; uniform float spin,t,pa; uniform sampler2D pal;
+  core: HEAD + MUL + `in vec2 p; out vec4 o; uniform float spin,t,hide;
 void main(){
   vec2 q=p*4.; float r=length(q),a=cos(spin),b=sin(spin); vec2 c=vec2(a*q.x-b*q.y,b*q.x+a*q.y)*1.05-vec2(.35,0),z=vec2(0); float m=0.; bool out_=false;
   for(int i=0;i<60;i++){ z=mul(z,z)+c; if(dot(z,z)>64.){ out_=true; break; } m++; }
   float f=smoothstep(4.,.8,r);
-  if(!out_){ o=vec4(0,0,0,1); return; }
+  if(!out_){ o=vec4(0,0,0,1.-hide); return; }
   m-=log2(log2(dot(z,z))*.5)-1.; float e=clamp(m/16.,0.,1.);
   vec3 k=mix(vec3(1.,.5,.2),vec3(1.,.95,.85),e)*(e*1.7+.14)*f*(.9+.1*sin(m*2.-t*3.));
-  o=vec4(k,e*f);
+  o=vec4(k,e*f)*(1.-hide);
 }`,
   glow: HEAD + `in vec2 p; out vec4 o; uniform vec4 col; void main(){ float r=length(p); o=vec4(col.rgb*pow(max(1.-r,0.),2.2)*col.a,0); }`,
   ring: HEAD + `in vec2 p; out vec4 o; uniform vec4 col; uniform float w; void main(){ float r=length(p); o=vec4(col.rgb,1)*col.a*smoothstep(w,0.,abs(r-1.+w*1.2)); }`,
@@ -321,15 +214,13 @@ void main(){ gl_Position=vec4((at-view.xy)*view.zw,0,1); gl_PointSize=size*(.6+r
 const LINEV = HEAD + `layout(location=0) in vec2 at; layout(location=1) in vec4 rgba; uniform vec4 view; out vec4 v;
 void main(){ gl_Position=vec4((at-view.xy)*view.zw,0,1); v=rgba; }`;
 
-/* ---------- WebGL ---------- */
-const cv = $('view'), gl = cv.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
-let pr = {}, pal, vaoQ, vaoP, bufP, bufC, lost = false, W = 1, H = 1, dpr = 1;
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const palPix = new Uint8Array(256 * 8 * 4);
 PALS.forEach((p, j) => { const c = p.map(rgb); for (let i = 0; i < 256; i++) {
   const t = i / 256 * c.length, a = Math.floor(t), f = (1 - Math.cos((t - a) * Math.PI)) / 2;
   for (let k = 0; k < 3; k++) palPix[(j * 256 + i) * 4 + k] = Math.sqrt((1 - f) * c[a][k] ** 2 + f * c[(a + 1) % c.length][k] ** 2); palPix[(j * 256 + i) * 4 + 3] = 255; } });
-function program(vs, fs) {
+const palAt = (row, t) => { const i = (row * 256 + (Math.floor(t * 256) & 255)) * 4; return [palPix[i], palPix[i + 1], palPix[i + 2]]; };
+function program(gl, vs, fs) {
   const p = gl.createProgram();
   for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); gl.attachShader(p, h);
     if (!gl.getShaderParameter(h, gl.COMPILE_STATUS) && !gl.isContextLost()) throw Error(gl.getShaderInfoLog(h)); }
@@ -337,8 +228,145 @@ function program(vs, fs) {
   const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0; i < n; i++) { const m = gl.getActiveUniform(p, i).name; u[m] = gl.getUniformLocation(p, m); }
   return { p, u };
 }
+// The little Mandelbrot in the info card
+const mini = document.createElement('canvas'); mini.width = 246; mini.height = 150;
+{ const m = mini.getContext('2d'), d = m.createImageData(246, 150);
+  for (let j = 0; j < 150; j++) for (let i = 0; i < 246; i++) { const a = -2.35 + i * .0145, b = (75 - j) * .0145; let x = 0, y = 0, n = 0;
+    while (n < 90 && x * x + y * y < 16) { const t = x * x - y * y + a; y = 2 * x * y + b; x = t; n++; }
+    const l = n >= 90 ? 0 : Math.sqrt(n / 90); d.data.set(n >= 90 ? [10, 8, 12, 255] : [58 + 197 * l, 44 + 130 * l, 54 + 60 * l, 255], (j * 246 + i) * 4); }
+  m.putImageData(d, 0, 0); }
+
+return { MAPR, rho, toC, planetC, galaxyC, power, sample, PALS, HEAD, MUL, QUAD, SRC, DOTV, LINEV, palPix, palAt, program, mini, density, draws };
+})();
+</script>
+<script>
+'use strict';
+{
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a);
+
+const { toC, planetC, galaxyC, power, sample, QUAD, SRC, DOTV, LINEV, palPix, palAt, program, mini } = FX;
+
+/* ---------- Bodies ----------
+   k: p planet (Julia), s star (Multibrot), g galaxy core (Mandelbrot). e = softening length. */
+const G = { pause: false, speed: 1, trails: true, map: false, tool: 'p', amt: .4, scene: 'home' };
+let bodies = [], ids = 1, sel = null, follow = false, time = 0;
+const cam = { x: 0, y: 0, s: .6 };
+function shape(b) {
+  if (b.k === 'p') { b.r = 4 * Math.cbrt(b.m); b.e = b.r * .5; }
+  if (b.k === 's') { b.r = 48 * Math.cbrt(b.m / 8e5); b.e = b.r * .4; b.n = power(b.m); }
+  if (b.k === 'g') { b.r = b.R * .1; b.e = b.R * .7; }
+  return b;
+}
+function add(k, x, y, vx, vy, o = {}) {
+  const b = shape({ k, id: ids++, x, y, vx, vy, ax: 0, ay: 0, spin: rnd(0, 6), rate: rnd(.12, .3), tilt: rnd(-.5, .5), d: rnd(-.25, .25),
+    pa: Math.floor(rnd(0, 8)), pb: 0, mix: 0, th: 0, R: 0, dir: 1, trail: [], born: time, m: 100, ...o });
+  bodies.push(b);
+  if (k === 'g') fill(b, Math.round(3200 + 1800 * clamp((b.R - 280) / 260, 0, 1)));
+  forces(); chrome(); return b;
+}
+const sized = (k, t) => k === 'p' ? { m: 60 * 12 ** t } : k === 's' ? { m: 3e5 * 12 ** t }
+  : (R => ({ R, m: 1e7 * (R / 420) ** 2, th: GALS[Math.floor(rnd(0, GALS.length))], dir: Math.random() < .5 ? 1 : -1, pa: [0, 4, 3, 2][Math.floor(rnd(0, 4))] }))(280 + 260 * t);
+const GALS = [.62, 1.15, 1.62, 2.02, 2.5, 2.86];          // directions whose Julia sets spiral well
+
+function forces() {
+  for (const b of bodies) b.ax = b.ay = 0;
+  for (let i = 0; i < bodies.length; i++) for (let j = i + 1; j < bodies.length; j++) {
+    const a = bodies[i], b = bodies[j], x = b.x - a.x, y = b.y - a.y, q = x * x + y * y + a.e * a.e + b.e * b.e, f = 1 / (q * Math.sqrt(q));
+    a.ax += x * f * b.m; a.ay += y * f * b.m; b.ax -= x * f * a.m; b.ay -= y * f * a.m;
+  }
+}
+function step(h) {                                         // leapfrog: keeps orbits from drifting
+  for (const b of bodies) { b.vx += b.ax * h / 2; b.vy += b.ay * h / 2; b.x += b.vx * h; b.y += b.vy * h; }
+  forces();
+  for (const b of bodies) { b.vx += b.ax * h / 2; b.vy += b.ay * h / 2; b.spin += b.rate * h; }
+  for (let i = 0; i < bodies.length; i++) for (let j = i + 1; j < bodies.length; j++) {
+    const a = bodies[i], b = bodies[j], d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (a.k === 'g' && b.k === 'g' && d < (a.R + b.R) * .8) {   // drag between galaxies, standing in for their dark matter
+      const k = 1 - Math.exp(-.35 * h), M = a.m + b.m, vx = (b.vx - a.vx) * k, vy = (b.vy - a.vy) * k;
+      a.vx += vx * b.m / M; a.vy += vy * b.m / M; b.vx -= vx * a.m / M; b.vy -= vy * a.m / M;
+    }
+    if (d < (a.r + b.r) * .85) { const [w, l] = a.m >= b.m ? [a, b] : [b, a]; merge(w, l); j = i; if (l === a) { i--; break; } }
+  }
+}
+const mixAngle = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
+function merge(w, l) {
+  const M = w.m + l.m, t = l.m / M, hx = (w.x * w.r + l.x * l.r) / (w.r + l.r), hy = (w.y * w.r + l.y * l.r) / (w.r + l.r);
+  const rel = Math.hypot(w.vx - l.vx, w.vy - l.vy);
+  w.x += (l.x - w.x) * t; w.y += (l.y - w.y) * t; w.vx += (l.vx - w.vx) * t; w.vy += (l.vy - w.vy) * t; w.m = M;
+  if (w.k === 'p') { w.d = mixAngle(w.d, l.d, t); if (w.mix < .5) w.pb = l.pa; w.mix = clamp(w.mix * (1 - t) + t, 0, .5); w.spin = mixAngle(w.spin, l.spin, t); }
+  if (w.k === 'g' && l.k === 'g') {                        // the two galaxies' patterns blend into a new one
+    w.th = mixAngle(w.th, l.th, t); w.R = Math.min(760, Math.max(w.R, l.R) * 1.12);
+    for (let i = 0; i < pn; i++) if (own[i] === l.id) own[i] = w.id;
+    rehome(w);
+  }
+  shape(w);
+  flashes.push({ x: hx, y: hy, r: l.r * (l.k === 'g' ? 5 : 4) + 20, t: 0 });
+  if (l.k !== 'g') debris(hx, hy, w.vx, w.vy, l, clamp(rel * .5, 30, 260));
+  drop(l, w);
+}
+function drop(b, into) {
+  bodies = bodies.filter(x => x !== b);
+  if (b.k === 'g' && !into) for (let i = pn - 1; i >= 0; i--) if (own[i] === b.id) kill(i);
+  if (sel === b) pick(into && into.k === b.k ? into : null);
+  forces(); chrome();
+}
+
+/* ---------- Particles ----------
+   Galaxy stars and debris. They feel every star and core, but not each other. */
+const PMAX = 24000, px = new Float32Array(PMAX), py = new Float32Array(PMAX), pvx = new Float32Array(PMAX), pvy = new Float32Array(PMAX),
+  hx = new Float32Array(PMAX), hy = new Float32Array(PMAX), sx = new Float32Array(PMAX), sy = new Float32Array(PMAX), tone = new Float32Array(PMAX), life = new Float32Array(PMAX),
+  hue = new Uint8Array(PMAX), own = new Int32Array(PMAX);
+let pn = 0, flashes = [], reform = null;
+function kill(i) { pn--; for (const a of [px, py, pvx, pvy, hx, hy, sx, sy, tone, life, hue, own]) a[i] = a[pn]; }
+function orbitV(i, g) {
+  const x = px[i] - g.x, y = py[i] - g.y, w = Math.sqrt(g.m / (x * x + y * y + g.e * g.e) ** 1.5) * g.dir;
+  pvx[i] = g.vx + y * w; pvy[i] = g.vy - x * w;
+}
+function fill(g, n) {
+  n = Math.min(n, PMAX - 1500 - pn); if (n <= 0) return;
+  const s = sample(galaxyC(g), n);
+  for (let q = 0; q < n; q++) {
+    const i = pn++; hx[i] = s[q * 3]; hy[i] = s[q * 3 + 1]; tone[i] = s[q * 3 + 2]; own[i] = g.id; life[i] = 1e9; hue[i] = g.pa;
+    px[i] = g.x + hx[i] * g.R; py[i] = g.y + hy[i] * g.R; orbitV(i, g);
+  }
+}
+function rehome(g) {
+  let n = 0; for (let i = 0; i < pn; i++) if (own[i] === g.id) n++;
+  const s = sample(galaxyC(g), n); let q = 0;
+  for (let i = 0; i < pn; i++) if (own[i] === g.id) { hx[i] = s[q++]; hy[i] = s[q++]; q++; }
+}
+const bits = sample([-.123, .745], 600);
+function debris(x, y, vx, vy, l, v) {                      // wreckage flies out in the shape of a Julia set
+  const n = l.k === 's' ? 420 : 170, r = rnd(0, TAU), c = Math.cos(r), s = Math.sin(r);
+  for (let q = 0; q < n && pn < PMAX; q++) {
+    const i = pn++, k = (q % 600) * 3, a = bits[k] * c - bits[k + 1] * s, b = bits[k] * s + bits[k + 1] * c;
+    px[i] = x + a * l.r; py[i] = y + b * l.r; pvx[i] = vx + a * v * 1.6; pvy[i] = vy + b * v * 1.6;
+    own[i] = 0; life[i] = rnd(3, 9); tone[i] = rnd(.3, 1); hue[i] = l.k === 's' ? 1 : l.pa;
+  }
+}
+function particles(h) {
+  const src = bodies.filter(b => b.k !== 'p'), n = src.length, X = src.map(b => b.x), Y = src.map(b => b.y), M = src.map(b => b.m * h), E = src.map(b => b.e * b.e + 60);
+  if (reform) {
+    reform.t += h; const u = clamp(reform.t / 1.5, 0, 1), k = u * u * (3 - 2 * u), at = new Map(bodies.map(b => [b.id, b]));
+    for (let i = 0; i < pn; i++) { const g = at.get(own[i]); if (!g) continue;
+      px[i] = sx[i] * (1 - k) + (g.x + hx[i] * g.R) * k; py[i] = sy[i] * (1 - k) + (g.y + hy[i] * g.R) * k; if (u >= 1) orbitV(i, g); }
+    if (u >= 1) reform = null;
+  }
+  for (let i = pn - 1; i >= 0; i--) {
+    if (!own[i] && (life[i] -= h) < 0) { kill(i); continue; }
+    if (reform && own[i]) continue;
+    let ax = 0, ay = 0; const x = px[i], y = py[i];
+    for (let j = 0; j < n; j++) { const a = X[j] - x, b = Y[j] - y, q = a * a + b * b + E[j], f = M[j] / (q * Math.sqrt(q)); ax += a * f; ay += b * f; }
+    px[i] = x + (pvx[i] += ax) * h; py[i] = y + (pvy[i] += ay) * h;
+  }
+}
+
+/* ---------- WebGL ---------- */
+const cv = $('view'), gl = cv.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
+let pr = {}, pal, vaoQ, vaoP, bufP, bufC, lost = false, W = 1, H = 1, dpr = 1;
 function setupGL() {
-  for (const k in SRC) pr[k] = program(k === 'dot' ? DOTV : k === 'line' ? LINEV : QUAD, SRC[k]);
+  for (const k in SRC) pr[k] = program(gl, k === 'dot' ? DOTV : k === 'line' ? LINEV : QUAD, SRC[k]);
   pal = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, pal);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 8, 0, gl.RGBA, gl.UNSIGNED_BYTE, palPix);
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
@@ -366,7 +394,6 @@ function flush(name, mode, set) {
   gl.bindBuffer(gl.ARRAY_BUFFER, bufC); gl.bufferData(gl.ARRAY_BUFFER, vc.subarray(0, vn * 4), gl.DYNAMIC_DRAW);
   gl.uniform4f(u.view, cam.x, cam.y, vx(), vy()); set(u, () => gl.drawArrays(mode, 0, vn)); gl.bindVertexArray(vaoQ); vn = 0;
 }
-const palAt = (row, t) => { const i = (row * 256 + (Math.floor(t * 256) & 255)) * 4; return [palPix[i], palPix[i + 1], palPix[i + 2]]; };
 const shown = b => b.k === 'g' ? Math.max(b.r, 5 / cam.s) : Math.max(b.r, (b.k === 's' ? 4 : 3.5) / cam.s);     // never too small to see
 function sun(b) { let best = null, f = 0; for (const s of bodies) if (s.k !== 'p') { const g = s.m / ((s.x - b.x) ** 2 + (s.y - b.y) ** 2 + 1); if (g > f) { f = g; best = s; } } return best; }
 
@@ -533,13 +560,6 @@ function chrome() {
   $('t-trails').setAttribute('aria-checked', G.trails); $('t-map').setAttribute('aria-checked', G.map);
   $('spd').value = Math.log2(G.speed); $('spd-o').textContent = +G.speed.toFixed(2) + '×';
 }
-// The little Mandelbrot in the info card
-const mini = document.createElement('canvas'); mini.width = 246; mini.height = 150;
-{ const m = mini.getContext('2d'), d = m.createImageData(246, 150);
-  for (let j = 0; j < 150; j++) for (let i = 0; i < 246; i++) { const a = -2.35 + i * .0145, b = (75 - j) * .0145; let x = 0, y = 0, n = 0;
-    while (n < 90 && x * x + y * y < 16) { const t = x * x - y * y + a; y = 2 * x * y + b; x = t; n++; }
-    const l = n >= 90 ? 0 : Math.sqrt(n / 90); d.data.set(n >= 90 ? [10, 8, 12, 255] : [58 + 197 * l, 44 + 130 * l, 54 + 60 * l, 255], (j * 246 + i) * 4); }
-  m.putImageData(d, 0, 0); }
 function pick(b) { sel = b; follow = !!b; $('card').hidden = !b; if (b) card(); }
 function card() {
   const b = sel, c = b.k === 'p' ? planetC(b) : b.k === 'g' ? galaxyC(b) : null, num = c && `${c[0].toFixed(3)} ${c[1] < 0 ? '−' : '+'} ${Math.abs(c[1]).toFixed(3)}i`;

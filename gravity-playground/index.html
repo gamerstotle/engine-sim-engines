@@ -43,6 +43,7 @@ input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--acc)}
 #sheet header{display:flex;justify-content:space-between;align-items:center}#sheet header button{color:var(--acc);font-weight:600;padding:0 4px}
 h2{font-size:20px;margin:0}h3{font-size:15px;margin:16px 0 8px}
 #scenes{display:grid;grid-template-columns:1fr 1fr;gap:8px}#scenes button{background:var(--raise);border-radius:14px;padding:10px 14px;text-align:left;font-weight:600;font-size:15px}
+#uni{display:block;margin-top:8px;background:var(--acc);color:#1a1519;border-radius:14px;padding:10px 14px;text-decoration:none;font-size:15px}#uni small{display:block;font-size:13px}
 #scenes small{display:block;font-weight:400;color:var(--dim);font-size:13px}
 .tog{width:100%;display:flex;justify-content:space-between;align-items:center;text-align:left;font-size:15px;gap:12px}
 .tog small{display:block;color:var(--dim);font-size:13px}
@@ -75,13 +76,15 @@ label.s{display:grid;grid-template-columns:1fr auto;font-size:15px;margin-top:10
 <button data-t="g"><svg viewBox="0 0 24 24"><path d="M12 12c0-2 3-2 3 0 0 4-7 4-7-1 0-7 12-7 12 2M12 12c0 2-3 2-3 0 0-4 7-4 7 1 0 7-12 7-12-2"/></svg>Galaxy</button>
 </div></nav>
 <section id="sheet" aria-labelledby="s-t"><header><h2 id="s-t">Scenes</h2><button id="done">Done</button></header>
-<div id="scenes"></div><h3>Settings</h3>
+<div id="scenes"></div>
+<a id="uni" data-web href="universe.html"><b>Explore the universe</b><small>Zoom from a whole galaxy down to a single planet</small></a><h3>Settings</h3>
 <label class="s">Time speed<output id="spd-o"></output><input id="spd" type="range" min="-2" max="2" step=".25"></label>
 <button class="tog" id="t-trails" role="switch">Orbit trails</button>
 <button class="tog" id="t-map" role="switch"><span>Show the hidden map<small>The Mandelbrot set behind space that gives each planet its pattern</small></span></button>
 <p class="dim">Tap an object to see its fractal and follow it. Two fingers move and zoom, or just zoom while following.</p>
 </section>
 <div id="toast" role="status"></div>
+<script src="fractals.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
