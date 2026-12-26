@@ -57,6 +57,7 @@ label.s{display:grid;grid-template-columns:1fr auto;font-size:15px;margin-top:10
 #head{position:fixed;z-index:1;top:calc(var(--t) + 10px);left:calc(var(--l) + 16px);max-width:calc(100% - 190px);pointer-events:none;text-shadow:0 1px 4px #000,0 0 12px #000}
 #head b{display:block;font-size:19px;line-height:1.2}#head span{display:block;font-size:14px;color:#ded5d0;font-variant-numeric:tabular-nums}
 #card{top:calc(var(--t) + 78px)}#tools{grid-template-columns:repeat(3,1fr)}
+#near{position:fixed;inset:0;pointer-events:none;z-index:1}#near span{position:absolute;left:0;top:0;display:flex;align-items:center;gap:5px;font-size:13px;color:#ffd9c6;text-shadow:0 1px 3px #000}#near i{border:5px solid transparent;border-left:8px solid var(--acc);border-right:0}
 #nav{position:fixed;z-index:2;left:0;right:0;bottom:calc(var(--b) + 14px);display:flex;justify-content:center;gap:10px}
 #nav .pill{padding:0 18px;height:48px;border-radius:24px}#nav.up{bottom:calc(var(--b) + 128px)}#nav.mid{bottom:calc(var(--b) + 84px)}
 #hint{bottom:calc(var(--b) + 76px)}#hint.up{bottom:calc(var(--b) + 186px)}
@@ -71,6 +72,7 @@ label.s{display:grid;grid-template-columns:1fr auto;font-size:15px;margin-top:10
 <button id="menu" class="pill" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button>
 </div>
 <section id="card" hidden><b id="c-name"></b><p id="c-info"></p><canvas id="c-map" width="492" height="300" aria-label="Where this object sits on the Mandelbrot set"></canvas><div><button id="c-del">Remove</button><button id="c-close">Close</button></div></section>
+<div id="near" hidden></div>
 <div id="hint"></div>
 <div id="nav"><button class="pill" id="out"><svg viewBox="0 0 24 24"><path d="M12 20V5M5 12l7-7 7 7"/></svg>Zoom out</button><button class="pill" id="rand"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></svg>Random star</button></div>
 <nav id="dock" hidden>
@@ -86,6 +88,7 @@ label.s{display:grid;grid-template-columns:1fr auto;font-size:15px;margin-top:10
 <h3>Systems you changed</h3><div id="saved"></div>
 <h3>Start over</h3><button class="act" id="fresh">Make a new galaxy</button>
 <p class="dim">Each dot in the galaxy is a cluster of 220 stars, and each star has its own planets. They are worked out from the galaxy's seed as you arrive, so every place is the same each time you return.</p>
+<p class="dim">Fling something hard enough and it leaves its system. The names at the edge of the screen point to neighbouring stars you can aim for. Time speeds up for it in deep space.</p>
 </section>
 <div id="toast" role="status"></div>
 <script>
@@ -263,7 +266,7 @@ const hash = (a, b, c = 0) => { let h = Math.imul(a ^ 0x9E3779B9, 0x85EBCA6B) ^ 
 const SYL = ['va', 'ro', 'ke', 'li', 'san', 'tor', 'mi', 'ael', 'dra', 'ne', 'phi', 'os', 'ul', 'zen', 'ca', 'ri', 'bel', 'ath', 'ju', 'mon', 'sei', 'quo', 'ny', 'ex'];
 function name(h) { const r = rng(h); let s = ''; for (let i = 0, n = 2 + (r() < .55); i < n; i++) s += SYL[Math.floor(r() * SYL.length)]; return s[0].toUpperCase() + s.slice(1); }
 
-const U = { seed: 1, T: 0, speed: 1, trails: true, pause: false, tool: 'look', amt: .4, edits: {} };
+const U = { seed: 1, T: 0, speed: 1, trails: true, pause: false, tool: 'look', amt: .4, edits: {}, drift: [] };
 const cam = { x: 0, y: 0, h: RG };                         // h = half the short side of the screen, in units
 let time = 0, W = 1, H = 1, dpr = 1, S = 1;                // S = CSS pixels per unit
 
@@ -335,10 +338,11 @@ function system(i, j) {
   }
   s.ext = Math.max(260, ...s.bodies.map(b => Math.hypot(b.x, b.y) + b.r * 2)); s.ext = Math.min(s.ext, 1500);
   forces(s.bodies); systems.set(id, s);
-  if (systems.size > 60) for (const [k, o] of systems) if (o !== here && !live.includes(o)) { systems.delete(k); break; }
+  if (systems.size > 60) for (const [k, o] of systems) if (o !== here && !live.includes(o) && !(o.awake > time)) { systems.delete(k); break; }
   return s;
 }
 function edited(s) {
+  s.awake = time + 240; const o = gone.get(s.i) || new Set(); s.bodies.some(b => b.k === 's') ? o.delete(s.j) : o.add(s.j); gone.set(s.i, o);   // starless systems lose their dot
   if (!s.bodies.length) U.edits[s.id] = [];
   else U.edits[s.id] = s.bodies.map(({ trail, ax, ay, r, e, n, ...b }) => b);
   const k = Object.keys(U.edits); if (k.length > 60) delete U.edits[k.find(q => q !== s.id)];
@@ -365,9 +369,83 @@ function step(s, h) {
     if (w.k === 'p') { w.d = mixAngle(w.d, l.d, t); if (w.mix < .5) w.pb = l.pa; w.mix = clamp(w.mix * (1 - t) + t, 0, .5); }
     w.m = M; shape(w); B.splice(B.indexOf(l), 1); if (sel === l) pick(w); hit = true; i = -1; break;
   }
-  for (const b of B) if (Math.hypot(b.x, b.y) > HALO * 3) { B.splice(B.indexOf(b), 1); if (sel === b) pick(null); hit = true; break; }
+  for (const b of B) if (b.x * b.x + b.y * b.y > LEAVE * LEAVE && b.x * b.vx + b.y * b.vy > 0) { B.splice(B.indexOf(b), 1); depart(s, b); hit = true; break; }
   if (hit) { forces(B); edited(s); }
 }
+
+/* ---------- Between the stars ----------
+   Anything that escapes its system flies on here. It feels every star nearby, and joins the
+   next system it falls into. Time runs faster the further it is from a star, which leaves
+   the path unchanged but spares you the wait. */
+const LEAVE = 2500, ENTER = 2400, REACH = 6e4, gone = new Map();
+let adrift = [];                                           // each: { rogue, ci, x, y, bodies: [one body] }, placed relative to a cluster
+const warp = d => 1 + (Math.max(0, d - ENTER) / 1500) ** 1.3;
+function nearby(x, y, reach) {                             // stars around a point, with where they are right now
+  const out = []; let ci = 0, bd = 1e99; place();
+  for (let i = 0; i < NC; i++) {
+    const X = GX[i] - x, Y = GY[i] - y, d = X * X + Y * Y; if (d < bd) { bd = d; ci = i; }
+    if (Math.abs(X) > RC * 1.45 + reach || Math.abs(Y) > RC * 1.45 + reach) continue;
+    const c = cluster(i);
+    for (let j = 0; j < NS; j++) {
+      const sx = GX[i] + c.x[j], sy = GY[i] + c.y[j]; if (Math.abs(sx - x) > reach || Math.abs(sy - y) > reach) continue;
+      const id = key(i, j), B = systems.has(id) ? systems.get(id).bodies : U.edits[id], S0 = B ? B.filter(b => b.k === 's') : [{ x: 0, y: 0, m: c.m[j] }];
+      out.push({ i, j, sx, sy, stars: S0.map(b => ({ x: sx + b.x, y: sy + b.y, m: b.m })) });
+    }
+  }
+  return { list: out, ci, x, y };
+}
+// Moves a group (a lone body, or a stray star with its planets) by dt seconds. Bodies here use absolute positions.
+function cruise(M, dt, N, tries = 400) {
+  const pull = () => { for (const a of M) { let ax = 0, ay = 0; a.near = 1e9;
+    for (const q of N.list) for (const t of q.stars) { const x = t.x - a.x, y = t.y - a.y, d2 = x * x + y * y + 400, d = Math.sqrt(d2), f = t.m / (d2 * d); ax += x * f; ay += y * f; if (d < a.near) a.near = d; }
+    for (const b of M) if (b !== a) { const x = b.x - a.x, y = b.y - a.y, d2 = x * x + y * y + a.e * a.e + b.e * b.e, f = b.m / (d2 * Math.sqrt(d2)); ax += x * f; ay += y * f; }
+    a.ax = ax; a.ay = ay; } };
+  pull();
+  while (dt > 1e-6 && tries-- > 0) {
+    const w = Math.min(600, warp(Math.min(M[0].near, REACH))); let h = dt * w;
+    for (const a of M) { h = Math.min(h, .03 * Math.min(a.near, REACH) / (Math.hypot(a.vx, a.vy) + 1)); for (const b of M) if (b !== a) { const d2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 + a.e * a.e + b.e * b.e; h = Math.min(h, .05 * Math.sqrt(d2 * Math.sqrt(d2) / (a.m + b.m))); } }
+    for (const a of M) { a.vx += a.ax * h / 2; a.vy += a.ay * h / 2; a.x += a.vx * h; a.y += a.vy * h; } pull();
+    for (const a of M) { a.vx += a.ax * h / 2; a.vy += a.ay * h / 2; } dt -= h / w;
+    for (const a of M) for (const q of N.list) { const x = a.x - q.sx, y = a.y - q.sy; if (x * x + y * y < ENTER * ENTER && x * a.vx + y * a.vy < 0) return { a, q }; }
+    if (Math.hypot(M[0].x - N.x, M[0].y - N.y) > REACH * .4) return { far: true, dt };
+  }
+  return null;
+}
+function forecast(b, x, y, path, secs = 90) {              // which system will this end up in?
+  const a = { x, y, vx: b.vx, vy: b.vy, m: b.m, e: 0 }; let N = nearby(x, y, REACH);
+  for (let t = 0, k = 0; t < secs; t += .25, k++) { const o = cruise([a], .25, N, 60); if (path && k % 2) path.push([a.x, a.y]); if (o && o.q) return o.q; if (o && o.far) N = nearby(a.x, a.y, REACH); }
+  return null;
+}
+const sysName = q => name(hash(U.seed, q.i, q.j + 7));
+const shift = (b, dx, dy) => { b.x += dx; b.y += dy; for (let i = 0; i < b.trail.length; i += 2) { b.trail[i] += dx; b.trail[i + 1] += dy; } };
+const stray = (b, ci) => ({ rogue: true, ci, x: GX[ci], y: GY[ci], bodies: [b], ext: 500, flashes: [], dx: 0, dy: 0, N: null, goal: null });
+function depart(s, b) {
+  place(); b.far = [b.x, b.y]; const q = forecast(b, s.x + b.x, s.y + b.y), o = stray(b, s.i); o.goal = q && sysName(q); shift(b, s.x - o.x, s.y - o.y);
+  adrift.push(o); if (adrift.length > 40) { const x = adrift.shift(); if (sel === x.bodies[0]) pick(null); }
+  if (sel === b) selSys = o; s.awake = time + 240;
+  toast(q && q.i === s.i && q.j === s.j ? `${b.name} is on a long loop around ${s.name}` : `${b.name} left ${s.name}, ${q ? 'heading for ' + sysName(q) : 'bound for deep space'}`);
+}
+function arrive(o, q) {
+  const b = o.bodies[0], s = system(q.i, q.j), a = Math.atan2(-b.far[1], b.far[0]); shift(b, o.x - s.x, o.y - s.y);
+  b.d += a - Math.atan2(-b.y, b.x); delete b.far; adrift.splice(adrift.indexOf(o), 1);          // keep its pattern unbroken as the map changes
+  s.bodies.push(b); forces(s.bodies); edited(s); if (sel === b) selSys = s; toast(`${b.name} has reached ${s.name}`);
+}
+function roam(dt) {
+  const left = new Set(adrift), at0 = new Map(adrift.map(o => [o, [o.x + o.bodies[0].x, o.y + o.bodies[0].y]]));
+  for (const o of [...adrift].sort((a, b) => b.bodies[0].m - a.bodies[0].m)) {
+    if (!left.delete(o)) continue; const G = [o], b = o.bodies[0];
+    if (b.k === 's') for (const p of left) if (Math.hypot(p.x + p.bodies[0].x - o.x - b.x, p.y + p.bodies[0].y - o.y - b.y) < 3000) { G.push(p); left.delete(p); }
+    let t = dt;
+    for (let n = 0; n < 4 && t > 0; n++) {
+      if (!o.N || time - o.N.t > 4 || Math.hypot(o.x + b.x - o.N.x, o.y + b.y - o.N.y) > REACH * .4) { o.N = nearby(o.x + b.x, o.y + b.y, REACH); o.N.t = time; for (const p of G) { const c = o.N.ci; shift(p.bodies[0], p.x - GX[c], p.y - GY[c]); p.ci = c; p.x = GX[c]; p.y = GY[c]; } }
+      const M = G.map(p => Object.assign(p.bodies[0], { x: p.x + p.bodies[0].x, y: p.y + p.bodies[0].y })), res = cruise(M, t, o.N);
+      G.forEach(p => { p.bodies[0].x -= p.x; p.bodies[0].y -= p.y; });
+      if (res && res.a) { arrive(G[M.indexOf(res.a)], res.q); break; } if (!res) break; t = res.dt;
+    }
+  }
+  for (const o of adrift) { const b = o.bodies[0], q = at0.get(o); b.spin += b.rate * dt; if (q) { o.dx = o.x + b.x - q[0]; o.dy = o.y + b.y - q[1]; } }
+}
+const pattern = b => planetC(b.far ? { x: b.far[0], y: b.far[1], d: b.d } : b);
 
 /* ---------- WebGL ---------- */
 const GALV = HEAD + `layout(location=0) in vec2 at; layout(location=1) in vec4 rgba; uniform vec2 rot,cam_,sc; uniform float size,gain; out vec4 v;
@@ -385,7 +463,7 @@ void main(){
     vec2 j=vec2(h(i+3.1+mod(id,97.)),h(i+7.7+mod(id,89.)))-.5; float d=length(g-j*.8)*s;
     c+=amt*step(.6,r)*(r-.5)*sin(f*3.14159)*mix(vec3(1.,.82,.68),vec3(.75,.85,1.),h(i+9.))*smoothstep(1.4,.2,d);
   }
-  o=vec4(c,1);
+  o=vec4(c+(h(gl_FragCoord.xy)-.5)/200.,1);          // a little noise hides colour banding
 }`;
 const cv = $('view'), gl = cv.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
 let pr = {}, pal, vaoQ, vaoG, vaoS, vaoL, bufG, bufGC, bufS, bufSC;
@@ -441,6 +519,7 @@ function draw() {
   } else levels(hw, hh, L);
   const cr = RG * .028 * S; if (cr > 1 && deep > 0) quad('core', -cam.x * S, -cam.y * S, cr * 4, u => { gl.uniform1f(u.spin, U.T * .1); gl.uniform1f(u.hide, 1 - deep); gl.uniform1f(u.t, time); });
   for (const s of live) drawSystem(s);
+  if (!far) for (const s of adrift) { s.x = GX[s.ci]; s.y = GY[s.ci]; drawSystem(s); }
   if (aim && here) {
     const X = here.x - cam.x, Y = here.y - cam.y; aim.path.forEach((q, i) => spark((X + q[0]) * S, (Y + q[1]) * S, 4.5, 255, 226, 205, 1 - i / aim.path.length * .8)); sparks();
     quad('ring', (X + aim.x) * S, (Y + aim.y) * S, 26, u => { gl.uniform4f(u.col, 1, .54, .36, 1); gl.uniform1f(u.w, .12); });
@@ -455,9 +534,10 @@ function levels(hw, hh, L) {
     const d = ready || rp <= 8 ? dot : 1; if (d > 0) spark(X * S, Y * S, L.size * (.6 + a), gc[i * 4], gc[i * 4 + 1], gc[i * 4 + 2], d * L.gain * (.45 + .55 * a));
     const hz = .042 * (1 - ss(70, 420, rp)); if (hz > .004) spark(X * S, Y * S, Math.max(L.size * 6, rp * 2.7), gc[i * 4], gc[i * 4 + 1], gc[i * 4 + 2], hz);
     if (!ready) continue;
-    const c = cluster(i), n = Math.min(NS, Math.ceil(show) + 1);
+    const c = cluster(i), no = gone.get(i), n = Math.min(NS, Math.ceil(show) + 1);
     for (let j = 0; j < n; j++) {
       const x = (X + c.x[j]) * S, y = (Y + c.y[j]) * S; if (Math.abs(x) > hw + 40 + HALO * S || Math.abs(y) > hh + 40 + HALO * S) continue;
+      if (no && no.has(j)) { if (HALO * S > 14) live.push(system(i, j)); continue; }
       const h = Math.log(c.m[j] / 3e5) / Math.log(12), r = 48 * Math.cbrt(c.m[j] / 8e5) * S, big = ss(20, 400, rp);
       spark(x, y, (1.9 + 2.6 * h) * mix(.8, 1.7, big), c.c[j * 3], c.c[j * 3 + 1], c.c[j * 3 + 2], clamp(show - j, 0, 1) * (1 - dot * .6) * (.5 + .5 * h) * (1 - ss(2, 8, r)));
       if (big > .5 && h > .25) spark(x, y, 26 * h * big, c.c[j * 3], c.c[j * 3 + 1], c.c[j * 3 + 2], .16 * h * (1 - ss(1, 6, r)));
@@ -482,8 +562,8 @@ function haloFor(n) {
 }
 const sun = (B, b) => { let best = null, f = 0; for (const s of B) if (s.k === 's' && s !== b) { const g = s.m / ((s.x - b.x) ** 2 + (s.y - b.y) ** 2 + 1); if (g > f) { f = g; best = s; } } return best; };
 function drawSystem(s) {
-  const X = s.x - cam.x, Y = s.y - cam.y, sp = s.ext * S, B = s.bodies, vis = ss(9, 45, sp);
-  const ha = ss(14, 90, HALO * S) * (1 - .75 * ss(150, 700, sp)), C = Math.cos(s.ang + time * .004), D = Math.sin(s.ang + time * .004);
+  const X = s.x - cam.x, Y = s.y - cam.y, sp = s.ext * S, B = s.bodies, vis = s.rogue ? 1 : ss(9, 45, sp);
+  const ha = s.rogue ? 0 : ss(14, 90, HALO * S) * (1 - .75 * ss(150, 700, sp)), C = Math.cos(s.ang + time * .004), D = Math.sin(s.ang + time * .004);
   if (ha > .01) for (const q of haloFor(s.n)) spark((X + (q[0] * C - q[1] * D) * HALO) * S, (Y + (q[0] * D + q[1] * C) * HALO) * S, 1.2 + q[2] * 1.5, 170, 205, 235, ha * (.2 + .5 * q[2]));
   sparks();
   if (U.trails && vis > 0) {
@@ -506,9 +586,9 @@ function drawSystem(s) {
   for (const b of B) if (b.k === 'p') {
     const r = b.r * S, x = (X + b.x) * S, y = (Y + b.y) * S, c = palAt(b.pa, .42), t = sun(B, b), l = t ? [t.x - b.x, b.y - t.y] : [-1, 1], k = Math.hypot(...l) || 1;
     spark(x, y, 3.4, c[0], c[1], c[2], .9 * vis * (1 - ss(1.5, 4, r)));
-    if (r > 1) quad('planet', x, y, r * 1.3, u => { const C = planetC(b); gl.uniform2f(u.c, ...C); gl.uniform2f(u.lit, l[0] / k, l[1] / k); gl.uniform1f(u.spin, b.spin); gl.uniform1f(u.tilt, b.tilt);
+    if (r > 1) quad('planet', x, y, r * 1.3, u => { const C = pattern(b); gl.uniform2f(u.c, ...C); gl.uniform2f(u.lit, l[0] / k, l[1] / k); gl.uniform1f(u.spin, b.spin); gl.uniform1f(u.tilt, b.tilt);
       gl.uniform1f(u.pa, b.pa); gl.uniform1f(u.pb, b.pb); gl.uniform1f(u.mixv, b.mix); gl.uniform1f(u.px, 1 / (r * dpr)); });
-    if (b === sel && r < 45) ring(x, y, r);
+    if (b === sel && r < 45) ring(x, y, r); else if (s.rogue && r < 5) quad('ring', x, y, 11, u => { gl.uniform4f(u.col, 1, .7, .5, .55); gl.uniform1f(u.w, .16); });
   }
   sparks();
   for (const f of s.flashes) quad('glow', (X + f.x) * S, (Y + f.y) * S, f.r * (1 + f.t * 3) * S, u => gl.uniform4f(u.col, 1, .86, .66, 1.6 * (1 - f.t) ** 2));
@@ -549,11 +629,28 @@ function tapAdd(k, x, y) {
 }
 function aimAt(x, y, dx, dy) {
   const s = sun(here.bodies, { x, y }); aim = { x, y, vx: (s ? s.vx : 0) + dx * .6, vy: (s ? s.vy : 0) + dy * .6, path: [] };
-  const B = here.bodies.filter(b => b.k === 's').map(b => ({ ...b })), me = body('p', { m: 1e-6, x, y, vx: aim.vx, vy: aim.vy }), h = 1 / 40; me.e = 0; B.push(me); forces(B);
-  for (let i = 0; i < 480; i++) {
-    for (const b of B) { b.vx += b.ax * h; b.vy += b.ay * h; b.x += b.vx * h; b.y += b.vy * h; } forces(B);
-    if (B.some(b => b !== me && Math.hypot(b.x - me.x, b.y - me.y) < b.r)) break; if (i % 8 === 7) aim.path.push([me.x, me.y]);
+  const B = here.bodies.map(b => ({ ...b })), me = body(U.tool, { ...sized(U.tool, U.amt), x, y, vx: aim.vx, vy: aim.vy }), h = 1 / 60, far = B.length > 14 ? 1200 : 3600; B.push(me); forces(B);
+  aim.end = 'orbit';
+  for (let i = 0; i < far; i++) {                        // look a minute ahead for the outcome, draw the first part
+    for (const b of B) { b.vx += b.ax * h / 2; b.vy += b.ay * h / 2; b.x += b.vx * h; b.y += b.vy * h; } forces(B); for (const b of B) { b.vx += b.ax * h / 2; b.vy += b.ay * h / 2; }
+    const hit = B.find(b => b !== me && Math.hypot(b.x - me.x, b.y - me.y) < (b.r + me.r) * .85); if (hit) { aim.end = 'hit ' + hit.name; break; } if (i % 12 === 11 && i < 720) aim.path.push([me.x, me.y]);
+    if (Math.hypot(me.x, me.y) > LEAVE && me.x * me.vx + me.y * me.vy > 0) {
+      const p = [], q = forecast(me, here.x + me.x, here.y + me.y, p); for (const v of p) aim.path.push([v[0] - here.x, v[1] - here.y]);
+      aim.end = !q ? 'void' : q.i === here.i && q.j === here.j ? 'loop' : sysName(q); break;
+    }
   }
+}
+const ENDS = { orbit: 'Stays in this system', void: 'Heading for deep space', loop: 'A long loop, then back here' };
+// Names at the edge of the screen show which way the neighbouring stars are
+let nb = { id: null, list: [] };
+function signs() {
+  const on = placing() && !sel && !fly; $('near').hidden = !on; if (!on) return;
+  if (nb.id !== here.id) { const L = nearby(here.x, here.y, 2.5e5).list.map(q => ({ q, d: Math.hypot(q.sx - here.x, q.sy - here.y), a: Math.atan2(q.sy - here.y, q.sx - here.x) })).filter(o => o.d > 1).sort((a, b) => a.d - b.d), out = [];
+    for (const o of L) if (out.length < 5 && out.every(p => Math.abs(Math.atan2(Math.sin(o.a - p.a), Math.cos(o.a - p.a))) > .6)) out.push(o);
+    nb = { id: here.id, list: out }; $('near').replaceChildren(...out.map(o => { const e = document.createElement('span'), i = document.createElement('i'); i.style.transform = `rotate(${o.a}rad)`; e.append(i, sysName(o.q)); return e; })); }
+  const X = (here.x - cam.x) * S, Y = (here.y - cam.y) * S, hw = cv.clientWidth / 2, hh = cv.clientHeight / 2, x0 = -hw + 52, x1 = hw - 52, y0 = -hh + 130, y1 = hh - 235;
+  nb.list.forEach((o, k) => { const c = Math.cos(o.a), t = Math.sin(o.a); let d = o.d * S; d = Math.min(d, c > 0 ? (x1 - X) / c : c < 0 ? (x0 - X) / c : 1e9, t > 0 ? (y1 - Y) / t : t < 0 ? (y0 - Y) / t : 1e9);
+    const e = $('near').children[k]; e.style.opacity = d > 40 ? 1 : 0; e.style.transform = `translate(${hw + X + c * d}px,${hh + Y + t * d}px) translate(-50%,-50%)`; });
 }
 
 /* ---------- Touch, mouse, keys ---------- */
@@ -586,15 +683,16 @@ cv.addEventListener('pointermove', e => {
   const o = ptr.get(e.pointerId); if (!o || !g) return; const p = at(e); ptr.set(e.pointerId, p);
   if (ptr.size === 2) { const a = g.q, b = two(); if (!sel) pan(b.x - a.x, b.y - a.y); zoom(b.d / a.d, b); g.q = b; return; }
   if (g.multi) return; g.far = Math.max(g.far, Math.hypot(p.x - g.p.x, p.y - g.p.y)); if (g.far < 9) return;
-  if (placing()) { const w = local(g.p); aimAt(...w, (p.x - g.p.x) / S, (p.y - g.p.y) / S); } else pan(p.x - o.x, p.y - o.y);
+  if (placing()) { if (!aim) g.w = local(g.p); g.v = [...g.w, (p.x - g.p.x) / S, (p.y - g.p.y) / S]; if (!aim) aimAt(...g.v); else g.due = true; } else pan(p.x - o.x, p.y - o.y);
 });
 function up(e) {
   if (!ptr.delete(e.pointerId) || !g || ptr.size) return; const q = g, a = aim; g = aim = null; if (e.type === 'pointercancel' || q.multi) return;
-  if (a && here) return put(U.tool, a.x, a.y, a.vx, a.vy);
+  if (a && here) { if (q.due) { aimAt(...q.v); [q.a, aim] = [aim, null]; } const f = q.a || a; return put(U.tool, f.x, f.y, f.vx, f.vy); }
   if (q.far < 9) tap(q.p);
 }
 function tap(p) {
   scale();
+  if (cam.h < NEAR) { let b = null, d = 26; for (const o of adrift) { const e = Math.hypot((o.x + o.bodies[0].x - cam.x) * S - p.x, (o.y + o.bodies[0].y - cam.y) * S - p.y) - o.bodies[0].r * S; if (e < d) { d = e; b = o; } } if (b) return pick(b.bodies[0], b); }
   if (cam.h > NEAR || RC * S < 45) { place(); let b = -1, d = 46; for (let i = 0; i < NC; i++) { const e = Math.hypot((GX[i] - cam.x) * S - p.x, (GY[i] - cam.y) * S - p.y); if (e < d) { d = e; b = i; } } if (b >= 0) { goCluster(b); used(); } return; }
   if (here) {
     let b = null, d = 0; for (const o of here.bodies) { const e = Math.hypot((here.x + o.x - cam.x) * S - p.x, (here.y + o.y - cam.y) * S - p.y) - Math.max(o.r * S * 1.1, 24); if (e < d) { d = e; b = o; } }
@@ -624,11 +722,12 @@ function label() {
   const L = level(); let n, i;
   if (L === 'galaxy') { n = name(hash(U.seed, 5)) + ' galaxy'; i = '22 million stars, on a Julia set'; }
   else if (L === 'system') { const p = here.bodies.filter(b => b.k === 'p').length, s = here.bodies.filter(b => b.k === 's').sort((a, b) => b.m - a.m)[0]; n = here.name; i = `${s ? `z${sup(s.n)} + c star` : 'No star'}, ${p} planet${p === 1 ? '' : 's'}`; }
+  else if (sel && selSys.rogue) { n = sel.name; i = selSys.goal ? 'Heading for ' + selSys.goal : 'Adrift between the stars'; }
   else if (near && Math.hypot(near.x, near.y) < cv.clientHeight) { const c = cluster(near.i); n = name(hash(U.seed, near.i, 3)) + ' cluster'; i = `220 stars, on Julia set ${cTxt(toC(1.025, c.th))}`; }
   else { n = 'Between the stars'; i = 'Pinch out to find your way'; }
-  const h = placing() ? { p: 'Tap for a planet in orbit. Drag to fling one.', s: 'Tap for a star in orbit. Drag to fling one.' }[U.tool] : { galaxy: 'Pinch in anywhere, or tap to fly there', cluster: 'Tap a star to visit it', system: 'Tap a planet to follow it' }[L];
-  const k = [n, i, h, L, seen, U.tool, !!sel, !!fly].join(); if (k === shown) return; shown = k;
-  $('h-name').textContent = n; $('h-info').textContent = i; $('hint').textContent = h; $('hint').style.opacity = fly || sel || (seen && L !== 'cluster') ? 0 : 1;
+  const h = aim ? ENDS[aim.end] || (aim.end.startsWith('hit ') ? 'Will ' + aim.end : `Heading for ${aim.end}`) : placing() ? { p: 'Tap for a planet in orbit. Drag to fling one.', s: 'Tap for a star in orbit. Drag to fling one.' }[U.tool] : { galaxy: 'Pinch in anywhere, or tap to fly there', cluster: 'Tap a star to visit it', system: 'Tap a planet to follow it' }[L];
+  const k = [n, i, h, L, seen, U.tool, !!sel, !!fly, !!aim].join(); if (k === shown) return; shown = k;
+  $('h-name').textContent = n; $('h-info').textContent = i; $('hint').textContent = h; $('hint').style.opacity = aim ? 1 : fly || sel || (seen && L !== 'cluster') ? 0 : 1;
   $('dock').hidden = L !== 'system'; $('nav').className = L !== 'system' ? '' : U.tool === 'look' ? 'mid' : 'up'; $('hint').className = L === 'system' ? 'up' : ''; $('out').hidden = L === 'galaxy';
 }
 function chrome() {
@@ -640,7 +739,7 @@ function chrome() {
 }
 function pick(b, s) { sel = b; selSys = b ? s || selSys : null; $('card').hidden = !b; if (b) { used(); card(); if (b.r * S < 34) fly = { t: 0, d: calm ? .01 : 1, zoom: [cam.h, b.r * short() / 2 / 62] }; } }
 function card() {
-  const b = sel, c = b.k === 'p' ? planetC(b) : null; $('c-name').textContent = b.name; $('c-map').hidden = !c;
+  const b = sel, c = b.k === 'p' ? pattern(b) : null; $('c-name').textContent = b.name; $('c-map').hidden = !c;
   $('c-info').textContent = c ? `Julia planet, z² + (${cTxt(c)}). The dot is its place on the Mandelbrot set.` : `Multibrot star, z${sup(b.n)} + c, with ${b.n - 1}-fold symmetry.`; if (!c) return;
   const x = $('c-map').getContext('2d'); x.drawImage(mini, 0, 0, 492, 300); x.beginPath(); x.arc((c[0] + 2.35) / .0145 * 2, (75 - c[1] / .0145) * 2, 11, 0, 7); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 5; x.strokeStyle = '#1a1519'; x.stroke();
 }
@@ -652,23 +751,25 @@ function sheet(on) {
 }
 $('menu').onclick = () => sheet(!$('sheet').classList.contains('on')); $('done').onclick = () => sheet(false);
 $('pause').onclick = () => { U.pause = !U.pause; chrome(); };
-$('out').onclick = () => { if (sel && here) { flyTo(here.x, here.y, here.ext * 1.12); return; } if (level() === 'system') { flyTo(GX[here.i], GY[here.i], RC * 1.15); } else flyTo(0, 0, RG * .7); };
+$('out').onclick = () => { if (sel && selSys.rogue) return goCluster(selSys.ci); if (sel && here) { flyTo(here.x, here.y, here.ext * 1.12); return; } if (level() === 'system') { flyTo(GX[here.i], GY[here.i], RC * 1.15); } else flyTo(0, 0, RG * .7); };
 $('rand').onclick = () => { used(); goStar(Math.floor(Math.random() * NC), Math.floor(Math.random() * 60)); };
 for (const b of $('tools').children) b.onclick = () => { U.tool = b.dataset.t; if (U.tool !== 'look') pick(null); chrome(); };
 $('amount').oninput = e => { U.amt = +e.target.value; chrome(); }; $('spd').oninput = e => { U.speed = 2 ** +e.target.value; chrome(); };
 $('t-trails').onclick = () => { U.trails = !U.trails; chrome(); };
 $('c-close').onclick = () => pick(null);
-$('c-del').onclick = () => { const b = sel, s = selSys; pick(null); s.bodies.splice(s.bodies.indexOf(b), 1); forces(s.bodies); edited(s); save(); };
-$('fresh').onclick = () => { if (Object.keys(U.edits).length && !sure++) { $('fresh').textContent = 'Tap again: this erases the systems you changed'; return; } sheet(false); pick(null); here = null; live = []; U.seed = Math.floor(Math.random() * 1e9); U.edits = {}; U.T = 0; makeGalaxy(); loadGalaxy(); Object.assign(cam, { x: 0, y: 0, h: RG * .7 }); save(); };
+$('c-del').onclick = () => { const b = sel, s = selSys; pick(null); if (s.rogue) { adrift.splice(adrift.indexOf(s), 1); return save(); } s.bodies.splice(s.bodies.indexOf(b), 1); forces(s.bodies); edited(s); save(); };
+$('fresh').onclick = () => { if (Object.keys(U.edits).length && !sure++) { $('fresh').textContent = 'Tap again: this erases the systems you changed'; return; } sheet(false); pick(null); here = null; live = []; U.seed = Math.floor(Math.random() * 1e9); U.edits = {}; adrift = []; gone.clear(); nb.id = null; U.T = 0; makeGalaxy(); loadGalaxy(); Object.assign(cam, { x: 0, y: 0, h: RG * .7 }); save(); };
 
 /* ---------- Saving ---------- */
 const KEY = 'fractal-universe';
-function save() { if (here && U.edits[here.id]) edited(here); try { localStorage.setItem(KEY, JSON.stringify({ v: 1, U, cam })); } catch {} }
+function save() { for (const [k, s] of systems) if (U.edits[k]) { const a = s.awake; edited(s); s.awake = a; } U.drift = adrift.map(o => { const { trail, ax, ay, e, n, r, near, ...b } = o.bodies[0]; return { ci: o.ci, goal: o.goal, b }; }); try { localStorage.setItem(KEY, JSON.stringify({ v: 1, U, cam })); } catch {} }
 function restore() {
   try {
     const o = JSON.parse(localStorage.getItem(KEY)); if (!o || o.v !== 1 || !Number.isFinite(o.U.seed) || !Number.isFinite(o.U.T)) return;
     for (const k in U) if (typeof o.U[k] === typeof U[k]) U[k] = o.U[k]; U.pause = false;
     for (const k of Object.keys(U.edits)) { const [i, j] = k.split(':').map(Number), B = U.edits[k]; if (!(i >= 0 && i < NC && j >= 0 && j < NS) || !Array.isArray(B) || !B.every(b => 'ps'.includes(b.k) && ['x', 'y', 'vx', 'vy', 'm', 'd', 'spin', 'pa', 'pb', 'mix'].every(q => Number.isFinite(b[q])))) delete U.edits[k]; }
+    const okB = b => b && 'ps'.includes(b.k) && ['x', 'y', 'vx', 'vy', 'm', 'd', 'spin', 'pa', 'pb', 'mix'].every(q => Number.isFinite(b[q]));
+    U.drift = Array.isArray(U.drift) ? U.drift.filter(d => d && d.ci >= 0 && d.ci < NC && okB(d.b) && Array.isArray(d.b.far)) : [];
     if (['x', 'y', 'h'].every(k => Number.isFinite(o.cam[k])) && o.cam.h > 0) Object.assign(cam, o.cam);
   } catch {}
 }
@@ -678,12 +779,15 @@ let last = 0, raf = 0, tick = 0;
 function advance(dt) {
   time += dt; if (!fly && !ptr.size) U.T += dt * ss(NEAR * 1.4, RG * .6, cam.h);       // galaxy time stops as you go in
   if (cam.h < NEAR) placedT !== U.T && place();
-  if (++tick % 3 === 0) for (const s of live) for (const b of s.bodies) { b.trail.push(b.x, b.y); if (b.trail.length > 360) b.trail.splice(0, 2); }
-  const n = Math.max(1, Math.ceil(dt * 120)); for (const s of live) { if (s.ext * S > 6) for (let i = 0; i < n; i++) step(s, dt / n); for (const f of s.flashes) f.t += dt * 1.6; s.flashes = s.flashes.filter(f => f.t < 1); }
+  const run = new Set(live); for (const s of systems.values()) if (s.awake > time) run.add(s);      // systems with a new arrival keep going out of sight
+  const n = Math.max(1, Math.ceil(dt * 120));
+  for (const s of run) { if (s.ext * S > 6 || s.awake > time) for (let i = 0; i < n; i++) step(s, dt / n); for (const f of s.flashes) f.t += dt * 1.6; s.flashes = s.flashes.filter(f => f.t < 1); }
+  if (adrift.length && cam.h < NEAR * 1.4) roam(dt);
+  if (++tick % 3 === 0) for (const s of [...run, ...adrift]) for (const b of s.bodies) { b.trail.push(b.x, b.y); if (b.trail.length > 360) b.trail.splice(0, 2); }
 }
 function pickHere() {
   let b = null, d = 1e99; for (const s of live) { const e = Math.hypot(s.x - cam.x, s.y - cam.y) - s.ext; if (e < d) { d = e; b = s; } }
-  here = sel ? selSys : b && cam.h < 4500 && d < cam.h * 2 ? b : null;
+  here = sel && !selSys.rogue ? selSys : b && cam.h < 4500 && d < cam.h * 2 ? b : null;
 }
 function move(dt) {
   if (fly) {
@@ -691,15 +795,19 @@ function move(dt) {
     if (f.zoom) cam.h = Math.exp(mix(Math.log(f.zoom[0]), Math.log(f.zoom[1]), u)); else [cam.x, cam.y, cam.h] = f.at(u);
     if (t >= 1) { fly = null; f.then && f.then(); }
   }
-  if (sel) { scale(); const k = 1 - Math.exp(-dt * 7), v = U.pause ? 0 : dt * U.speed * (1 - k); cam.x += (selSys.x + sel.x - cam.x) * k + sel.vx * v; cam.y += (selSys.y + sel.y - 50 / S - cam.y) * k + sel.vy * v; }
+  if (sel) { scale(); const k = 1 - Math.exp(-dt * 7), v = U.pause || aim ? 0 : 1 - k, o = selSys.rogue ? selSys : { dx: sel.vx * dt * U.speed, dy: sel.vy * dt * U.speed }; cam.x += (selSys.x + sel.x - cam.x) * k + o.dx * v; cam.y += (selSys.y + sel.y - 50 / S - cam.y) * k + o.dy * v; }
 }
 function frame(now) {
   raf = requestAnimationFrame(frame); const dt = clamp((now - last) / 1000, 0, .05); last = now;
-  if (!U.pause && !aim) advance(dt * U.speed); move(dt); draw(); pickHere(); if (sel && tick % 4 === 0) card(); label();
+  if (g && g.due && aim && now > (g.next || 0)) { const t = performance.now(); aimAt(...g.v); g.due = false; g.next = now + 3 * (performance.now() - t); }   // never spend more than about a third of the time on the preview
+  if (!U.pause && !aim) advance(dt * U.speed); move(dt); draw(); pickHere(); if (sel && tick % 4 === 0) card(); label(); signs();
 }
 if (!gl) { $('hint').textContent = 'This browser has no WebGL 2. It needs iOS 15 or later.'; }
 else {
-  U.seed = Math.floor(Math.random() * 1e9); cam.h = RG * .7; restore(); setupGL(); makeGalaxy(); loadGalaxy(); resize(); chrome();
+  U.seed = Math.floor(Math.random() * 1e9); cam.h = RG * .7; restore(); setupGL(); makeGalaxy(); place();
+  adrift = U.drift.map(d => Object.assign(stray(body(d.b.k, d.b), d.ci), { goal: typeof d.goal === 'string' ? d.goal : null }));
+  for (const k in U.edits) if (!U.edits[k].some(b => b.k === 's')) { const [i, j] = k.split(':').map(Number); gone.set(i, (gone.get(i) || new Set()).add(j)); }
+  loadGalaxy(); resize(); chrome();
   const ro = new ResizeObserver(resize); ro.observe(cv);
   cv.addEventListener('webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(raf); });
   cv.addEventListener('webglcontextrestored', () => { setupGL(); loadGalaxy(); raf = requestAnimationFrame(frame); });

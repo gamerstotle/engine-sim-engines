@@ -57,6 +57,7 @@ label.s{display:grid;grid-template-columns:1fr auto;font-size:15px;margin-top:10
 #head{position:fixed;z-index:1;top:calc(var(--t) + 10px);left:calc(var(--l) + 16px);max-width:calc(100% - 190px);pointer-events:none;text-shadow:0 1px 4px #000,0 0 12px #000}
 #head b{display:block;font-size:19px;line-height:1.2}#head span{display:block;font-size:14px;color:#ded5d0;font-variant-numeric:tabular-nums}
 #card{top:calc(var(--t) + 78px)}#tools{grid-template-columns:repeat(3,1fr)}
+#near{position:fixed;inset:0;pointer-events:none;z-index:1}#near span{position:absolute;left:0;top:0;display:flex;align-items:center;gap:5px;font-size:13px;color:#ffd9c6;text-shadow:0 1px 3px #000}#near i{border:5px solid transparent;border-left:8px solid var(--acc);border-right:0}
 #nav{position:fixed;z-index:2;left:0;right:0;bottom:calc(var(--b) + 14px);display:flex;justify-content:center;gap:10px}
 #nav .pill{padding:0 18px;height:48px;border-radius:24px}#nav.up{bottom:calc(var(--b) + 128px)}#nav.mid{bottom:calc(var(--b) + 84px)}
 #hint{bottom:calc(var(--b) + 76px)}#hint.up{bottom:calc(var(--b) + 186px)}
@@ -71,6 +72,7 @@ label.s{display:grid;grid-template-columns:1fr auto;font-size:15px;margin-top:10
 <button id="menu" class="pill" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button>
 </div>
 <section id="card" hidden><b id="c-name"></b><p id="c-info"></p><canvas id="c-map" width="492" height="300" aria-label="Where this object sits on the Mandelbrot set"></canvas><div><button id="c-del">Remove</button><button id="c-close">Close</button></div></section>
+<div id="near" hidden></div>
 <div id="hint"></div>
 <div id="nav"><button class="pill" id="out"><svg viewBox="0 0 24 24"><path d="M12 20V5M5 12l7-7 7 7"/></svg>Zoom out</button><button class="pill" id="rand"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></svg>Random star</button></div>
 <nav id="dock" hidden>
@@ -87,6 +89,7 @@ label.s{display:grid;grid-template-columns:1fr auto;font-size:15px;margin-top:10
 <h3>Start over</h3><button class="act" id="fresh">Make a new galaxy</button>
 <a class="act" data-web href="index.html">Back to the playground</a>
 <p class="dim">Each dot in the galaxy is a cluster of 220 stars, and each star has its own planets. They are worked out from the galaxy's seed as you arrive, so every place is the same each time you return.</p>
+<p class="dim">Fling something hard enough and it leaves its system. The names at the edge of the screen point to neighbouring stars you can aim for. Time speeds up for it in deep space.</p>
 </section>
 <div id="toast" role="status"></div>
 <script src="fractals.js"></script>
