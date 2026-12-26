@@ -33,7 +33,7 @@ Nothing below the galaxy level is stored. Each cluster and system is built from 
 
 Simplified: the galaxy's turning is an animation, not gravity, and it stops as you zoom in. Its arms wind up and relax, because true winding would erase the fractal. Systems run while you can see them, and for four minutes after you change them or something arrives.
 
-Objects that escape a system keep flying, bend toward the stars they pass, and join any system they fall into. Time speeds up for them with distance from the nearest star, which shortens the wait without changing the path. They pause while you look at the whole galaxy, and stray objects do not collide with each other between stars.
+Objects that escape a system keep flying, bend toward the stars they pass, and join any system they fall into. Time speeds up for them with distance from the nearest star, which shortens the wait without changing the path. Pop-ups announce departures and arrivals; tap a name in one to go there. Strays pause while you look at the whole galaxy, and stray objects do not collide with each other between stars.
 
 ## Run it
 

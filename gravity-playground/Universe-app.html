@@ -58,6 +58,9 @@ label.s{display:grid;grid-template-columns:1fr auto;font-size:15px;margin-top:10
 #head b{display:block;font-size:19px;line-height:1.2}#head span{display:block;font-size:14px;color:#ded5d0;font-variant-numeric:tabular-nums}
 #card{top:calc(var(--t) + 78px)}#tools{grid-template-columns:repeat(3,1fr)}
 #near{position:fixed;inset:0;pointer-events:none;z-index:1}#near span{position:absolute;left:0;top:0;display:flex;align-items:center;gap:5px;font-size:13px;color:#ffd9c6;text-shadow:0 1px 3px #000}#near i{border:5px solid transparent;border-left:8px solid var(--acc);border-right:0}
+#toast{visibility:hidden;transition:opacity .2s,visibility .2s;padding:4px 16px;line-height:1.3;min-height:44px;display:block}#toast.on{visibility:visible;pointer-events:auto}
+#toast button{min-height:44px;padding:0 3px;font-weight:700;color:#a8380e;text-decoration:underline;text-underline-offset:3px}
+#card:not([hidden])~#toast{top:calc(var(--t) + 240px)}
 #nav{position:fixed;z-index:2;left:0;right:0;bottom:calc(var(--b) + 14px);display:flex;justify-content:center;gap:10px}
 #nav .pill{padding:0 18px;height:48px;border-radius:24px}#nav.up{bottom:calc(var(--b) + 128px)}#nav.mid{bottom:calc(var(--b) + 84px)}
 #hint{bottom:calc(var(--b) + 76px)}#hint.up{bottom:calc(var(--b) + 186px)}
@@ -419,16 +422,28 @@ function forecast(b, x, y, path, secs = 90) {              // which system will 
 const sysName = q => name(hash(U.seed, q.i, q.j + 7));
 const shift = (b, dx, dy) => { b.x += dx; b.y += dy; for (let i = 0; i < b.trail.length; i += 2) { b.trail[i] += dx; b.trail[i + 1] += dy; } };
 const stray = (b, ci) => ({ rogue: true, ci, x: GX[ci], y: GY[ci], bodies: [b], ext: 500, flashes: [], dx: 0, dy: 0, N: null, goal: null });
+// Names in a pop-up are links: a planet is caught up with and followed, a star is flown to
+const toStar = (q, text) => ({ text, go: () => goStar(q.i, q.j) }), toBody = b => ({ text: b.name, go: () => chase(b) });
+const ownerOf = b => adrift.find(o => o.bodies[0] === b) || [...systems.values()].find(s => s.bodies.includes(b));
+function whereIs(b) {                                      // absolute position, wherever it is by now
+  const o = ownerOf(b); if (!o) return null; place(); if (o.rogue) return [GX[o.ci] + b.x, GY[o.ci] + b.y];
+  const c = cluster(o.i); return [GX[o.i] + c.x[o.j] + b.x, GY[o.i] + c.y[o.j] + b.y];
+}
+function chase(b) {
+  const p = whereIs(b); if (!p) return toast(`${b.name} is gone. It hit something.`); if (sel === b) return;
+  const h = b.r * short() / 2 / 62; flyTo(p[0], p[1], h, () => { const o = ownerOf(b); if (o) pick(b, o); }, () => whereIs(b));
+}
 function depart(s, b) {
   place(); b.far = [b.x, b.y]; const q = forecast(b, s.x + b.x, s.y + b.y), o = stray(b, s.i); o.goal = q && sysName(q); shift(b, s.x - o.x, s.y - o.y);
   adrift.push(o); if (adrift.length > 40) { const x = adrift.shift(); if (sel === x.bodies[0]) pick(null); }
   if (sel === b) selSys = o; s.awake = time + 240;
-  toast(q && q.i === s.i && q.j === s.j ? `${b.name} is on a long loop around ${s.name}` : `${b.name} left ${s.name}, ${q ? 'heading for ' + sysName(q) : 'bound for deep space'}`);
+  const P = toBody(b), A = toStar(s, s.name);
+  toast(...(q && q.i === s.i && q.j === s.j ? [P, ' is on a long loop around ', A] : [P, ' left ', A, ...(q ? [', heading for ', toStar(q, sysName(q))] : [', bound for deep space'])]));
 }
 function arrive(o, q) {
   const b = o.bodies[0], s = system(q.i, q.j), a = Math.atan2(-b.far[1], b.far[0]); shift(b, o.x - s.x, o.y - s.y);
   b.d += a - Math.atan2(-b.y, b.x); delete b.far; adrift.splice(adrift.indexOf(o), 1);          // keep its pattern unbroken as the map changes
-  s.bodies.push(b); forces(s.bodies); edited(s); if (sel === b) selSys = s; toast(`${b.name} has reached ${s.name}`);
+  s.bodies.push(b); forces(s.bodies); edited(s); if (sel === b) selSys = s; toast(toBody(b), ' has reached ', toStar(s, s.name));
 }
 function roam(dt) {
   const left = new Set(adrift), at0 = new Map(adrift.map(o => [o, [o.x + o.bodies[0].x, o.y + o.bodies[0].y]]));
@@ -598,14 +613,14 @@ function ring(x, y, r) { quad('ring', x, y, r * 1.45 + 6, u => { gl.uniform4f(u.
 /* ---------- Flying ----------
    Smooth zoom-and-pan path (van Wijk and Nuij): backs out, crosses over, dives in. */
 let fly = null, sel = null, selSys = null;
-function flyTo(x, y, h, then) {
+function flyTo(x, y, h, then, track) {                     // track: where a moving target is now
   pick(null); const dx = x - cam.x, dy = y - cam.y, d = Math.hypot(dx, dy), w0 = cam.h, w1 = h, R = 1.35;
   if (calm) { cam.x = x; cam.y = y; cam.h = h; then && then(); return; }
-  if (d < w0 * 1e-3 && d < w1) { const L = Math.abs(Math.log(w1 / w0)); fly = { t: 0, d: clamp(L * .5, .5, 9), then, at: u => [x - dx * (1 - u), y - dy * (1 - u), w0 * (w1 / w0) ** u] }; return; }
+  if (d < w0 * 1e-3 && d < w1) { const L = Math.abs(Math.log(w1 / w0)); fly = { t: 0, d: clamp(L * .5, .5, 9), then, track, x, y, at: u => [x - dx * (1 - u), y - dy * (1 - u), w0 * (w1 / w0) ** u, 1] }; return; }
   const b0 = (w1 * w1 - w0 * w0 + R ** 4 * d * d) / (2 * w0 * R * R * d), b1 = (w1 * w1 - w0 * w0 - R ** 4 * d * d) / (2 * w1 * R * R * d), r0 = -Math.asinh(b0), r1 = -Math.asinh(b1), L = (r1 - r0) / R;
-  fly = { t: 0, d: clamp(L * .55, .8, 10), then, at: u => {
+  fly = { t: 0, d: clamp(L * .55, .8, 10), then, track, x, y, at: u => {
     const s = R * u * L + r0, k = w0 / (R * R) * (Math.cosh(r0) * Math.tanh(s) - Math.sinh(r0)) / d, w = w0 * Math.cosh(r0) / Math.cosh(s);
-    return u >= 1 ? [x, y, w1] : [cam0.x + dx * k, cam0.y + dy * k, w];
+    return u >= 1 ? [x, y, w1, 1] : [cam0.x + dx * k, cam0.y + dy * k, w, k];
   } }; const cam0 = { ...cam };
 }
 const goCluster = i => { place(); flyTo(GX[i], GY[i], RC * 1.15); };
@@ -715,7 +730,11 @@ cv.addEventListener('keydown', e => {
 
 /* ---------- Interface ---------- */
 let toastT, seen = false; const sup = n => '⁰¹²³⁴⁵⁶⁷⁸⁹'[n], cTxt = c => `${c[0].toFixed(2)} ${c[1] < 0 ? '−' : '+'} ${Math.abs(c[1]).toFixed(2)}i`;
-function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 2400); }
+function toast(...parts) {                                 // text, or { text, go } for a name you can tap
+  const e = $('toast'), links = parts.some(p => p.go); clearTimeout(toastT);
+  e.replaceChildren(...parts.map(p => { if (!p.go) return p; const b = document.createElement('button'); b.textContent = p.text; b.onclick = () => { e.classList.remove('on'); sheet(false); used(); p.go(); }; return b; }));
+  e.classList.add('on'); toastT = setTimeout(() => e.classList.remove('on'), links ? 7000 : 2400);
+}
 function used() { seen = true; }
 let shown = '';
 function label() {
@@ -792,7 +811,7 @@ function pickHere() {
 function move(dt) {
   if (fly) {
     fly.t += dt / fly.d; const t = Math.min(1, fly.t), u = t * t * (3 - 2 * t), f = fly;
-    if (f.zoom) cam.h = Math.exp(mix(Math.log(f.zoom[0]), Math.log(f.zoom[1]), u)); else [cam.x, cam.y, cam.h] = f.at(u);
+    if (f.zoom) cam.h = Math.exp(mix(Math.log(f.zoom[0]), Math.log(f.zoom[1]), u)); else { const [x, y, h, k] = f.at(u), p = f.track && f.track(); cam.x = x + (p ? (p[0] - f.x) * k : 0); cam.y = y + (p ? (p[1] - f.y) * k : 0); cam.h = h; }
     if (t >= 1) { fly = null; f.then && f.then(); }
   }
   if (sel) { scale(); const k = 1 - Math.exp(-dt * 7), v = U.pause || aim ? 0 : 1 - k, o = selSys.rogue ? selSys : { dx: sel.vx * dt * U.speed, dy: sel.vy * dt * U.speed }; cam.x += (selSys.x + sel.x - cam.x) * k + o.dx * v; cam.y += (selSys.y + sel.y - 50 / S - cam.y) * k + o.dy * v; }
